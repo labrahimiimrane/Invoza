@@ -5,6 +5,7 @@ import { ArrowLeftIcon, PencilIcon } from "lucide-react";
 import { deleteInvoice, updateInvoiceStatus } from "@/app/(app)/invoices/actions";
 import { ConfirmDeleteButton } from "@/components/confirm-delete-button";
 import { InvoiceDocument } from "@/components/invoices/invoice-document";
+import { PrintButton } from "@/components/invoices/print-button";
 import { InvoiceStatusForm } from "@/components/invoices/invoice-status-form";
 import { StatusBadge } from "@/components/invoices/status-badge";
 import { Button } from "@/components/ui/button";
@@ -27,19 +28,20 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
   const status = displayStatus(invoice.status, invoice.dueDate, todayUTC());
 
   return (
-    <div className="mx-auto w-full max-w-5xl px-4 py-8 md:px-8">
-      <Link href="/invoices" className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+    <div className="mx-auto w-full max-w-5xl px-4 py-8 md:px-8 print:max-w-none print:p-0">
+      <Link href="/invoices" className="mb-4 inline-flex print:hidden items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeftIcon className="size-4" aria-hidden />
         Back to invoices
       </Link>
-      <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
+      <div className="mb-6 flex flex-wrap items-start justify-between gap-4 print:hidden">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight break-words">Invoice {invoice.number}</h1>
           <div className="mt-2">
             <StatusBadge status={status} />
           </div>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <PrintButton />
           <Button variant="outline" asChild>
             <Link href={`/invoices/${invoice.id}/edit`}>
               <PencilIcon />
@@ -56,7 +58,7 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
       </div>
 
       <div className="grid gap-6">
-        <Card>
+        <Card className="print:hidden">
           <CardContent>
             <InvoiceStatusForm
               action={updateInvoiceStatus.bind(null, invoice.id)}

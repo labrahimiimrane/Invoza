@@ -151,6 +151,19 @@
   --status-overdue-ink: #fca5a5;
 }
 
+/* Printed / PDF invoices: the browser picks the paper size; margins and a plain
+   white page are set here, everything else uses print: utilities in place. */
+@media print {
+  @page {
+    margin: 16mm;
+  }
+  html,
+  body {
+    background: #fff;
+    color: #000;
+  }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

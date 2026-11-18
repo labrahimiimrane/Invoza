@@ -43,7 +43,7 @@ export function InvoiceDocument({ data }: { data: InvoiceDocumentData }) {
   const date = (value: string | null) => (value ? formatDate(value) : <Muted>Not set</Muted>);
 
   return (
-    <article className="grid gap-8 rounded-xl border bg-card p-6 text-sm text-card-foreground shadow-sm sm:p-10">
+    <article className="grid gap-8 rounded-xl border bg-card p-6 text-sm text-card-foreground shadow-sm sm:p-10 print:rounded-none print:border-0 print:bg-transparent print:p-0 print:text-black print:shadow-none">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <p className="text-lg font-semibold break-words">{data.from?.name ?? <Muted>Your business</Muted>}</p>
         <div className="text-right">
@@ -94,8 +94,8 @@ export function InvoiceDocument({ data }: { data: InvoiceDocumentData }) {
         </div>
       </dl>
 
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[28rem] border-collapse">
+      <div className="overflow-x-auto print:overflow-visible">
+        <table className="w-full min-w-[28rem] border-collapse print:min-w-0">
           <thead>
             <tr className="border-b text-left text-xs font-semibold tracking-wider text-muted-foreground uppercase">
               <th scope="col" className="py-2 pr-3 font-semibold">Description</th>
@@ -116,7 +116,7 @@ export function InvoiceDocument({ data }: { data: InvoiceDocumentData }) {
               data.lines.map((line) => {
                 const valid = line.lineTotal !== null;
                 return (
-                  <tr key={line.key} className="border-b align-top last:border-b-0">
+                  <tr key={line.key} className="border-b align-top last:border-b-0 print:break-inside-avoid">
                     <td className="py-2.5 pr-3 break-words">{line.description || <Muted>No description</Muted>}</td>
                     <td className="px-3 py-2.5 text-right tabular-nums">{valid ? formatQuantity(line.quantity) : line.quantity}</td>
                     <td className="px-3 py-2.5 text-right tabular-nums">{valid ? money(line.unitPrice) : line.unitPrice}</td>
@@ -132,7 +132,7 @@ export function InvoiceDocument({ data }: { data: InvoiceDocumentData }) {
         </table>
       </div>
 
-      <dl className="ml-auto grid w-full max-w-72 grid-cols-[1fr_auto] gap-x-6 gap-y-1.5 border-t pt-4">
+      <dl className="ml-auto grid w-full max-w-72 grid-cols-[1fr_auto] gap-x-6 gap-y-1.5 border-t pt-4 print:break-inside-avoid">
         <dt className="text-muted-foreground">Subtotal</dt>
         <dd className="text-right tabular-nums">{money(data.subtotal)}</dd>
         <dt className="text-muted-foreground">Tax</dt>
