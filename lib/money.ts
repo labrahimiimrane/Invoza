@@ -16,9 +16,12 @@ export function isRateInRange(rate: string): boolean {
 }
 
 export function formatMoney(amount: string, currency: string | null): string {
+  // Amounts are stored with 2 decimals, so always show exactly 2 whatever the
+  // currency's usual minor units (e.g. JPY shows "¥150.50", not "¥151").
+  const digits = { minimumFractionDigits: 2, maximumFractionDigits: 2 };
   const format = currency
-    ? new Intl.NumberFormat("en", { style: "currency", currency })
-    : new Intl.NumberFormat("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    ? new Intl.NumberFormat("en", { style: "currency", currency, ...digits })
+    : new Intl.NumberFormat("en", digits);
   // Intl formats numeric strings exactly, so no float conversion is needed.
   return format.format(amount as Intl.StringNumericLiteral);
 }
