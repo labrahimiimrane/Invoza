@@ -136,13 +136,6 @@ export async function getInvoiceFormData() {
   return { profile, clients, services };
 }
 
-export const STATUS_LABELS: Record<InvoiceStatus, string> = {
-  DRAFT: "Draft",
-  UNPAID: "Unpaid",
-  PAID: "Paid",
-  OVERDUE: "Overdue",
-};
-
 // Decimals cross the server/client boundary as fixed 2-decimal strings and
 // @db.Date columns (UTC midnight) as YYYY-MM-DD.
 export type InvoiceListItem = {

@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { FileTextIcon, PlusIcon } from "lucide-react";
+import { StatusBadge } from "@/components/invoices/status-badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { STATUS_LABELS, listInvoices } from "@/lib/invoices";
+import { displayStatus, todayUTC } from "@/lib/invoice-status";
+import { listInvoices } from "@/lib/invoices";
 import { formatMoney } from "@/lib/money";
 import { formatDate } from "@/lib/utils";
 
@@ -22,6 +24,8 @@ function NewInvoiceButton({ className }: { className?: string }) {
 
 export default async function InvoicesPage() {
   const invoices = await listInvoices();
+  // Read the clock only after the data reads (cacheComponents prerender rule).
+  const today = todayUTC();
 
   return (
     <div className="mx-auto w-full max-w-5xl px-4 py-8 md:px-8">
@@ -69,7 +73,9 @@ export default async function InvoicesPage() {
                   </TableCell>
                   <TableCell>{formatDate(invoice.issueDate)}</TableCell>
                   <TableCell>{formatDate(invoice.dueDate)}</TableCell>
-                  <TableCell>{STATUS_LABELS[invoice.status]}</TableCell>
+                  <TableCell>
+                    <StatusBadge status={displayStatus(invoice.status, invoice.dueDate, today)} />
+                  </TableCell>
                   <TableCell className="px-4 text-right tabular-nums">
                     {formatMoney(invoice.total, invoice.currency)}
                   </TableCell>

@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { BUSINESS_PROFILE_ID } from "@/lib/business-profile";
 import { isValidId } from "@/lib/form";
 import type { CreateInvoiceResult, InvoiceFailure } from "@/lib/invoice-fields";
+import { isStoredStatus, type UpdateStatusResult } from "@/lib/invoice-status";
 import { INVALID_ERROR, parseInvoiceForm, type ParsedInvoice } from "@/lib/invoices";
 import { prisma } from "@/lib/prisma";
 
@@ -174,4 +175,27 @@ export async function deleteInvoice(id: string): Promise<InvoiceFailure> {
   revalidatePath("/invoices");
   revalidatePath(`/invoices/${id}`);
   redirect("/invoices");
+}
+
+export async function updateInvoiceStatus(
+  id: string,
+  _prevState: unknown,
+  formData: FormData,
+): Promise<UpdateStatusResult> {
+  // OVERDUE is derived from the due date, so it is never accepted here.
+  const status = formData.get("status");
+  if (!isStoredStatus(status)) return { success: false, error: "Choose Draft, Unpaid or Paid." };
+  if (!isValidId(id)) return { success: false, error: GONE_ERROR };
+
+  try {
+    const { count } = await prisma.invoice.updateMany({ where: { id }, data: { status } });
+    if (count === 0) return { success: false, error: GONE_ERROR };
+  } catch (error) {
+    console.error("Failed to update invoice status", error);
+    return { success: false, error: "Couldn't update the status. Try again." };
+  }
+
+  revalidatePath("/invoices");
+  revalidatePath(`/invoices/${id}`);
+  return { success: true, status };
 }

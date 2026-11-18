@@ -2,12 +2,15 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeftIcon, PencilIcon } from "lucide-react";
-import { deleteInvoice } from "@/app/(app)/invoices/actions";
+import { deleteInvoice, updateInvoiceStatus } from "@/app/(app)/invoices/actions";
 import { ConfirmDeleteButton } from "@/components/confirm-delete-button";
+import { InvoiceStatusForm } from "@/components/invoices/invoice-status-form";
+import { StatusBadge } from "@/components/invoices/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { STATUS_LABELS, getInvoice } from "@/lib/invoices";
+import { displayStatus, todayUTC } from "@/lib/invoice-status";
+import { getInvoice } from "@/lib/invoices";
 import { formatMoney, formatPercent } from "@/lib/money";
 import { formatDate } from "@/lib/utils";
 
@@ -21,6 +24,8 @@ const missing = <span className="text-muted-foreground">Not provided</span>;
 export default async function InvoicePage({ params }: PageProps<"/invoices/[id]">) {
   const invoice = await getInvoice((await params).id);
   if (!invoice) notFound();
+  // Read the clock only after the data reads (cacheComponents prerender rule).
+  const status = displayStatus(invoice.status, invoice.dueDate, todayUTC());
   const money = (amount: string) => formatMoney(amount, invoice.currency);
 
   return (
@@ -32,7 +37,9 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
       <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight break-words">Invoice {invoice.number}</h1>
-          <p className="mt-1 text-muted-foreground">{STATUS_LABELS[invoice.status]}</p>
+          <div className="mt-2">
+            <StatusBadge status={status} />
+          </div>
         </div>
         <div className="flex gap-2">
           <Button variant="outline" asChild>
@@ -51,6 +58,17 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
       </div>
 
       <div className="grid gap-6">
+        <Card>
+          <CardContent>
+            <InvoiceStatusForm
+              action={updateInvoiceStatus.bind(null, invoice.id)}
+              // A legacy stored OVERDUE row starts the picker at Unpaid.
+              status={invoice.status === "OVERDUE" ? "UNPAID" : invoice.status}
+              hint={status === "OVERDUE" ? `Due ${formatDate(invoice.dueDate)}. Overdue while unpaid.` : undefined}
+            />
+          </CardContent>
+        </Card>
+
         <Card>
           <CardContent>
             <dl className="grid gap-5 sm:grid-cols-2">
