@@ -24,22 +24,79 @@ model BusinessProfile {
 }
 
 model Client {
-  id             String   @id @default(cuid())
+  id             String    @id @default(cuid())
   name           String
   email          String?
   phone          String?
   companyName    String?
   billingAddress String?
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  invoices       Invoice[]
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
 }
 
 model Service {
-  id             String   @id @default(cuid())
+  id             String        @id @default(cuid())
   name           String
   description    String?
-  unitPrice      Decimal  @db.Decimal(12, 2)
-  defaultTaxRate Decimal  @db.Decimal(5, 2)
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  unitPrice      Decimal       @db.Decimal(12, 2)
+  defaultTaxRate Decimal       @db.Decimal(5, 2)
+  invoiceItems   InvoiceItem[]
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+}
+
+enum InvoiceStatus {
+  DRAFT
+  UNPAID
+  PAID
+  OVERDUE
+}
+
+model Invoice {
+  id                   String        @id @default(cuid())
+  number               String        @unique
+  clientId             String
+  client               Client        @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  clientName           String
+  clientCompanyName    String?
+  clientEmail          String?
+  clientBillingAddress String?
+  issueDate            DateTime      @db.Date
+  dueDate              DateTime      @db.Date
+  status               InvoiceStatus @default(DRAFT)
+  currency             String        @db.Char(3)
+  notes                String?
+  subtotal             Decimal       @db.Decimal(12, 2)
+  taxTotal             Decimal       @db.Decimal(12, 2)
+  total                Decimal       @db.Decimal(12, 2)
+  items                InvoiceItem[]
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
+
+  @@index([clientId])
+}
+
+model InvoiceItem {
+  id          String   @id @default(cuid())
+  invoiceId   String
+  invoice     Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  serviceId   String?
+  service     Service? @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  description String
+  quantity    Decimal  @db.Decimal(10, 2)
+  unitPrice   Decimal  @db.Decimal(12, 2)
+  taxRate     Decimal  @db.Decimal(5, 2)
+  lineTotal   Decimal  @db.Decimal(12, 2)
+  position    Int
+
+  @@index([invoiceId])
+}
+
+// Singleton for the MVP; the migration inserts id = "default".
+model InvoiceSettings {
+  id           String   @id @default("default")
+  numberPrefix String   @default("INV-")
+  nextNumber   Int      @default(1)
+  updatedAt    DateTime @updatedAt
 }

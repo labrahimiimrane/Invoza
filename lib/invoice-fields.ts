@@ -1,0 +1,20 @@
+// Client-safe invoice form constants and types. Keep this free of server imports:
+// the invoice form (a client component) imports it.
+
+export const INVOICE_FIELDS = ["clientId", "issueDate", "dueDate", "notes"] as const;
+export type InvoiceField = (typeof INVOICE_FIELDS)[number];
+export const LINE_FIELDS = ["serviceId", "description", "quantity", "unitPrice", "taxRate"] as const;
+export type LineField = (typeof LINE_FIELDS)[number];
+export const MAX_LINES = 100;
+
+// `key` is a client-only React key; the server ignores it.
+export type InvoiceLineInput = { key: string } & Record<LineField, string>;
+
+export type CreateInvoiceResult =
+  | { success: true; data: { id: string; number: string; clientName: string; total: string; currency: string } }
+  | {
+      success: false;
+      error: string;
+      // Keys: "clientId", "issueDate", "dueDate", "notes", "items", "items.<index>.<field>".
+      fieldErrors?: Record<string, string>;
+    };

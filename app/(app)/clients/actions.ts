@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { Prisma } from "@/app/generated/prisma/client";
 import { isValidId, parseForm } from "@/lib/form";
 import { prisma } from "@/lib/prisma";
 import {
@@ -62,6 +63,10 @@ export async function deleteClient(id: string): Promise<DeleteClientResult> {
     try {
       await prisma.client.deleteMany({ where: { id } });
     } catch (error) {
+      // Invoices reference clients with onDelete: Restrict, so Postgres refuses the delete.
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003") {
+        return { success: false, error: "This client has invoices, so it can't be deleted." };
+      }
       console.error("Failed to delete client", error);
       return { success: false, error: "Couldn't delete the client. Try again." };
     }

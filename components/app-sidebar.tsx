@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense } from "react";
-import { PackageIcon, SettingsIcon, UsersIcon } from "lucide-react";
+import { FileTextIcon, PackageIcon, SettingsIcon, UsersIcon } from "lucide-react";
 import {
   Sidebar,
   SidebarContent,
@@ -16,6 +16,8 @@ import {
 } from "@/components/ui/sidebar";
 
 const NAV_ITEMS = [
+  // Feature 6 points this at /invoices once the invoice list exists.
+  { href: "/invoices/new", label: "Invoices", icon: FileTextIcon },
   { href: "/clients", label: "Clients", icon: UsersIcon },
   { href: "/services", label: "Services", icon: PackageIcon },
   { href: "/settings", label: "Settings", icon: SettingsIcon },
