@@ -17,6 +17,7 @@ import {
 import { previewInvoice, type InvoicePreview } from "@/lib/invoice-math";
 import { formatMoney } from "@/lib/money";
 import type { ServiceDTO } from "@/lib/services";
+import { InvoiceDocument, type InvoiceDocumentData } from "@/components/invoices/invoice-document";
 import { LineItems, SELECT_CLASS } from "@/components/invoices/line-items";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -30,7 +31,12 @@ type SharedProps = {
   clients: ClientDTO[];
   services: ServiceDTO[];
   currency: string;
+  // Current business details for the preview's "From" section.
+  profile: InvoiceDocumentData["from"];
 };
+
+// On edit, saving keeps the stored client details while the client is unchanged.
+type SavedClient = { clientId: string; billTo: NonNullable<InvoiceDocumentData["billTo"]> };
 
 type FormProps = SharedProps & {
   action: InvoiceAction;
@@ -39,6 +45,8 @@ type FormProps = SharedProps & {
   submitLabel: string;
   cancelHref?: string;
   onReset?: () => void;
+  number?: string;
+  savedClient?: SavedClient;
 };
 
 // Remounting the form (new key) is how "Create another invoice" resets every
@@ -66,6 +74,8 @@ export function EditInvoice(
     header: Record<InvoiceField, string>;
     lines: Record<LineField, string>[];
     cancelHref: string;
+    number: string;
+    savedClient: SavedClient;
   },
 ) {
   const { header, lines, ...rest } = props;
@@ -105,6 +115,9 @@ function InvoiceForm({
   submitLabel,
   cancelHref,
   onReset,
+  number,
+  savedClient,
+  profile,
 }: FormProps) {
   const [state, formAction, pending] = useActionState<CreateInvoiceResult | null, FormData>(action, null);
   const [header, setHeader] = useState<Record<InvoiceField, string>>(initialHeader);
@@ -168,6 +181,44 @@ function InvoiceForm({
     );
   }
 
+  const selectedClient = clients.find((client) => client.id === header.clientId);
+  const previewData: InvoiceDocumentData = {
+    number: number ?? null,
+    issueDate: header.issueDate || null,
+    dueDate: header.dueDate || null,
+    currency,
+    from: profile,
+    billTo:
+      savedClient && header.clientId === savedClient.clientId
+        ? savedClient.billTo
+        : selectedClient
+          ? {
+              name: selectedClient.name,
+              companyName: selectedClient.companyName,
+              email: selectedClient.email,
+              billingAddress: selectedClient.billingAddress,
+            }
+          : null,
+    // Valid lines show formatted amounts; incomplete ones show what was typed and "-".
+    lines: lines.map((line, index) => {
+      const amounts = preview.lines[index];
+      const valid = amounts?.lineTotal != null && !amounts.tooLarge;
+      return {
+        key: line.key,
+        description: line.description.trim(),
+        quantity: valid ? line.quantity.trim() : line.quantity,
+        unitPrice: valid ? line.unitPrice.trim() : line.unitPrice,
+        taxRate: valid ? line.taxRate.trim() : line.taxRate,
+        lineTotal: valid ? amounts.lineTotal : null,
+      };
+    }),
+    subtotal: preview.subtotal,
+    taxTotal: preview.taxTotal,
+    total: preview.total,
+    totalTooLarge: preview.totalTooLarge,
+    notes: header.notes.trim() || null,
+  };
+
   const submit = (event: FormEvent<HTMLFormElement>) => {
     // Submit manually so React doesn't reset the form; all values live in state.
     event.preventDefault();
@@ -189,103 +240,109 @@ function InvoiceForm({
     ) : null;
 
   return (
-    <form ref={formRef} onSubmit={submit} noValidate className="grid gap-6">
-      {failed && !failed.fieldErrors && (
-        <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-          {failed.error}
-        </p>
-      )}
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Details</CardTitle>
-          <CardDescription>Amounts in {currency}.</CardDescription>
-        </CardHeader>
-        <CardContent className="grid gap-5">
-          <div className="grid gap-2 sm:max-w-md">
-            <Label htmlFor="clientId">Client</Label>
-            <select
-              id="clientId"
-              value={header.clientId}
-              onChange={(event) => setField("clientId", event.target.value)}
-              className={SELECT_CLASS}
-              {...a11y("clientId")}
-            >
-              <option value="" disabled>
-                Choose a client
-              </option>
-              {clients.map((client) => (
-                <option key={client.id} value={client.id}>
-                  {client.companyName ? `${client.name} (${client.companyName})` : client.name}
-                </option>
-              ))}
-            </select>
-            {message("clientId")}
-          </div>
-
-          <div className="grid items-start gap-5 sm:grid-cols-2 sm:max-w-md">
-            <div className="grid gap-2">
-              <Label htmlFor="issueDate">Issue date</Label>
-              <Input id="issueDate" type="date" value={header.issueDate} onChange={(event) => setField("issueDate", event.target.value)} {...a11y("issueDate")} />
-              {message("issueDate")}
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="dueDate">Due date</Label>
-              <Input id="dueDate" type="date" value={header.dueDate} onChange={(event) => setField("dueDate", event.target.value)} {...a11y("dueDate")} />
-              {message("dueDate")}
-            </div>
-          </div>
-
-          <div className="grid gap-2">
-            <Label htmlFor="notes">
-              Notes <span className="font-normal text-muted-foreground">(optional)</span>
-            </Label>
-            <Textarea id="notes" rows={3} value={header.notes} onChange={(event) => setField("notes", event.target.value)} {...a11y("notes")} />
-            {message("notes")}
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Line items</CardTitle>
-          <CardDescription>Pick a saved service or type a custom line. Totals update as you type.</CardDescription>
-        </CardHeader>
-        <CardContent className="grid gap-6">
-          <LineItems
-            lines={lines}
-            services={services}
-            amounts={preview.lines}
-            currency={currency}
-            fieldErrors={lineFieldErrors}
-            onChange={(index, patch) =>
-              setLines((current) => current.map((line, i) => (i === index ? { ...line, ...patch } : line)))
-            }
-            onAdd={() => {
-              if (lines.length >= MAX_LINES) return;
-              focusLine.current = lines.length;
-              setLines((current) => [...current, newLine()]);
-            }}
-            onRemove={(index) => {
-              if (Object.keys(fieldErrors).some(isLineError)) setDismissedResult(state);
-              setLines((current) => current.filter((_, i) => i !== index));
-            }}
-          />
-          <InvoiceSummary preview={preview} currency={currency} />
-        </CardContent>
-      </Card>
-
-      <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={pending}>
-          {pending ? "Saving..." : submitLabel}
-        </Button>
-        {cancelHref && (
-          <Button variant="outline" asChild>
-            <Link href={cancelHref}>Cancel</Link>
-          </Button>
+    <div className="grid items-start gap-6 xl:grid-cols-2">
+      <form ref={formRef} onSubmit={submit} noValidate className="grid min-w-0 gap-6">
+        {failed && !failed.fieldErrors && (
+          <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+            {failed.error}
+          </p>
         )}
-      </div>
-    </form>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Details</CardTitle>
+            <CardDescription>Amounts in {currency}.</CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-5">
+            <div className="grid gap-2 sm:max-w-md">
+              <Label htmlFor="clientId">Client</Label>
+              <select
+                id="clientId"
+                value={header.clientId}
+                onChange={(event) => setField("clientId", event.target.value)}
+                className={SELECT_CLASS}
+                {...a11y("clientId")}
+              >
+                <option value="" disabled>
+                  Choose a client
+                </option>
+                {clients.map((client) => (
+                  <option key={client.id} value={client.id}>
+                    {client.companyName ? `${client.name} (${client.companyName})` : client.name}
+                  </option>
+                ))}
+              </select>
+              {message("clientId")}
+            </div>
+
+            <div className="grid items-start gap-5 sm:grid-cols-2 sm:max-w-md">
+              <div className="grid gap-2">
+                <Label htmlFor="issueDate">Issue date</Label>
+                <Input id="issueDate" type="date" value={header.issueDate} onChange={(event) => setField("issueDate", event.target.value)} {...a11y("issueDate")} />
+                {message("issueDate")}
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="dueDate">Due date</Label>
+                <Input id="dueDate" type="date" value={header.dueDate} onChange={(event) => setField("dueDate", event.target.value)} {...a11y("dueDate")} />
+                {message("dueDate")}
+              </div>
+            </div>
+
+            <div className="grid gap-2">
+              <Label htmlFor="notes">
+                Notes <span className="font-normal text-muted-foreground">(optional)</span>
+              </Label>
+              <Textarea id="notes" rows={3} value={header.notes} onChange={(event) => setField("notes", event.target.value)} {...a11y("notes")} />
+              {message("notes")}
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Line items</CardTitle>
+            <CardDescription>Pick a saved service or type a custom line. Totals update as you type.</CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-6">
+            <LineItems
+              lines={lines}
+              services={services}
+              amounts={preview.lines}
+              currency={currency}
+              fieldErrors={lineFieldErrors}
+              onChange={(index, patch) =>
+                setLines((current) => current.map((line, i) => (i === index ? { ...line, ...patch } : line)))
+              }
+              onAdd={() => {
+                if (lines.length >= MAX_LINES) return;
+                focusLine.current = lines.length;
+                setLines((current) => [...current, newLine()]);
+              }}
+              onRemove={(index) => {
+                if (Object.keys(fieldErrors).some(isLineError)) setDismissedResult(state);
+                setLines((current) => current.filter((_, i) => i !== index));
+              }}
+            />
+            <InvoiceSummary preview={preview} currency={currency} />
+          </CardContent>
+        </Card>
+
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" disabled={pending}>
+            {pending ? "Saving..." : submitLabel}
+          </Button>
+          {cancelHref && (
+            <Button variant="outline" asChild>
+              <Link href={cancelHref}>Cancel</Link>
+            </Button>
+          )}
+        </div>
+      </form>
+      <section aria-label="Invoice preview" className="grid min-w-0 gap-2 xl:sticky xl:top-6">
+        <h2 className="text-sm font-medium text-muted-foreground">Preview</h2>
+        <InvoiceDocument data={previewData} />
+      </section>
+    </div>
   );
 }
 

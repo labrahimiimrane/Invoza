@@ -24,7 +24,7 @@ export default async function NewInvoicePage() {
   const today = new Date().toISOString().slice(0, 10);
 
   return (
-    <div className="mx-auto w-full max-w-5xl px-4 py-8 md:px-8">
+    <div className="mx-auto w-full max-w-7xl px-4 py-8 md:px-8">
       <div className="mb-6">
         <h1 className="text-2xl font-semibold tracking-tight">New invoice</h1>
         <p className="mt-1 text-muted-foreground">Bill a client for one or more items.</p>
@@ -44,7 +44,13 @@ export default async function NewInvoicePage() {
           cta="New client"
         />
       ) : (
-        <NewInvoice clients={clients} services={services} currency={profile.currency} today={today} />
+        <NewInvoice
+          clients={clients}
+          services={services}
+          currency={profile.currency}
+          profile={profile}
+          today={today}
+        />
       )}
     </div>
   );

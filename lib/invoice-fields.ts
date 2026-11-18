@@ -25,3 +25,7 @@ export type CreateInvoiceResult =
 
 // Update and delete redirect on success, so their results only hold failures.
 export type InvoiceFailure = Extract<CreateInvoiceResult, { success: false }>;
+
+// Display a validated decimal quantity without trailing zeros: "2.00" -> "2", "1.50" -> "1.5".
+export const formatQuantity = (quantity: string) =>
+  quantity.includes(".") ? quantity.replace(/\.?0+$/, "") : quantity;

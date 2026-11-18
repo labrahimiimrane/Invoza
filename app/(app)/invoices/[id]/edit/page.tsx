@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { updateInvoice } from "@/app/(app)/invoices/actions";
 import { EditInvoice } from "@/components/invoices/invoice-form";
+import { getBusinessProfile } from "@/lib/business-profile";
 import { listClients } from "@/lib/clients";
 import { getInvoice } from "@/lib/invoices";
 import { listServices } from "@/lib/services";
@@ -13,11 +14,16 @@ export async function generateMetadata({ params }: PageProps<"/invoices/[id]/edi
 
 export default async function EditInvoicePage({ params }: PageProps<"/invoices/[id]/edit">) {
   const { id } = await params;
-  const [invoice, clients, services] = await Promise.all([getInvoice(id), listClients(), listServices()]);
+  const [invoice, clients, services, profile] = await Promise.all([
+    getInvoice(id),
+    listClients(),
+    listServices(),
+    getBusinessProfile(),
+  ]);
   if (!invoice) notFound();
 
   return (
-    <div className="mx-auto w-full max-w-5xl px-4 py-8 md:px-8">
+    <div className="mx-auto w-full max-w-7xl px-4 py-8 md:px-8">
       <div className="mb-6">
         <h1 className="text-2xl font-semibold tracking-tight">Edit invoice {invoice.number}</h1>
         <p className="mt-1 text-muted-foreground break-words">For {invoice.clientName}</p>
@@ -27,6 +33,17 @@ export default async function EditInvoicePage({ params }: PageProps<"/invoices/[
         clients={clients}
         services={services}
         currency={invoice.currency}
+        profile={profile}
+        number={invoice.number}
+        savedClient={{
+          clientId: invoice.clientId,
+          billTo: {
+            name: invoice.clientName,
+            companyName: invoice.clientCompanyName,
+            email: invoice.clientEmail,
+            billingAddress: invoice.clientBillingAddress,
+          },
+        }}
         action={updateInvoice.bind(null, invoice.id)}
         header={{
           clientId: invoice.clientId,

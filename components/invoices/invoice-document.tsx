@@ -1,0 +1,154 @@
+// The invoice as it will print. Rendered by the invoice page (server) and by the
+// live preview in the invoice form (client), so it must stay free of hooks,
+// "use client" and server imports.
+import type { ReactNode } from "react";
+import Link from "next/link";
+import { formatQuantity } from "@/lib/invoice-fields";
+import { formatMoney, formatPercent } from "@/lib/money";
+import { formatDate } from "@/lib/utils";
+
+export type InvoiceDocumentLine = {
+  key: string;
+  description: string;
+  quantity: string;
+  unitPrice: string;
+  taxRate: string;
+  // null while a draft line's amounts are invalid: the typed values then show as-is.
+  lineTotal: string | null;
+};
+
+export type InvoiceDocumentData = {
+  number: string | null;
+  issueDate: string | null; // YYYY-MM-DD
+  dueDate: string | null; // YYYY-MM-DD
+  currency: string;
+  from: { name: string; email: string | null; phone: string | null; address: string | null } | null;
+  billTo: { name: string; companyName: string | null; email: string | null; billingAddress: string | null } | null;
+  lines: InvoiceDocumentLine[];
+  subtotal: string;
+  taxTotal: string;
+  total: string;
+  totalTooLarge?: boolean;
+  notes: string | null;
+};
+
+const Muted = ({ children }: { children: ReactNode }) => <span className="text-muted-foreground">{children}</span>;
+
+const Heading = ({ children }: { children: ReactNode }) => (
+  <h3 className="mb-1.5 text-xs font-semibold tracking-wider text-muted-foreground uppercase">{children}</h3>
+);
+
+export function InvoiceDocument({ data }: { data: InvoiceDocumentData }) {
+  const money = (amount: string) => formatMoney(amount, data.currency);
+  const date = (value: string | null) => (value ? formatDate(value) : <Muted>Not set</Muted>);
+
+  return (
+    <article className="grid gap-8 rounded-xl border bg-card p-6 text-sm text-card-foreground shadow-sm sm:p-10">
+      <header className="flex flex-wrap items-start justify-between gap-4">
+        <p className="text-lg font-semibold break-words">{data.from?.name ?? <Muted>Your business</Muted>}</p>
+        <div className="text-right">
+          <h2 className="text-2xl font-bold tracking-tight">INVOICE</h2>
+          <p className="mt-1 tabular-nums">{data.number ?? <Muted>Assigned when saved</Muted>}</p>
+        </div>
+      </header>
+
+      <div className="grid gap-6 sm:grid-cols-2">
+        <section>
+          <Heading>From</Heading>
+          {data.from ? (
+            <div className="grid gap-0.5 break-words">
+              <span className="font-medium">{data.from.name}</span>
+              {data.from.email && <span>{data.from.email}</span>}
+              {data.from.phone && <span>{data.from.phone}</span>}
+              {data.from.address && <span className="whitespace-pre-line">{data.from.address}</span>}
+            </div>
+          ) : (
+            <Link href="/settings" className="text-muted-foreground underline underline-offset-4">
+              Add your business details in Settings
+            </Link>
+          )}
+        </section>
+        <section>
+          <Heading>Bill to</Heading>
+          {data.billTo ? (
+            <div className="grid gap-0.5 break-words">
+              <span className="font-medium">{data.billTo.name}</span>
+              {data.billTo.companyName && <span>{data.billTo.companyName}</span>}
+              {data.billTo.email && <span>{data.billTo.email}</span>}
+              {data.billTo.billingAddress && <span className="whitespace-pre-line">{data.billTo.billingAddress}</span>}
+            </div>
+          ) : (
+            <Muted>Choose a client</Muted>
+          )}
+        </section>
+      </div>
+
+      <dl className="grid grid-cols-2 gap-4 sm:max-w-sm">
+        <div>
+          <dt className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">Issue date</dt>
+          <dd className="mt-1">{date(data.issueDate)}</dd>
+        </div>
+        <div>
+          <dt className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">Due date</dt>
+          <dd className="mt-1">{date(data.dueDate)}</dd>
+        </div>
+      </dl>
+
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[28rem] border-collapse">
+          <thead>
+            <tr className="border-b text-left text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+              <th scope="col" className="py-2 pr-3 font-semibold">Description</th>
+              <th scope="col" className="px-3 py-2 text-right font-semibold">Qty</th>
+              <th scope="col" className="px-3 py-2 text-right font-semibold">Unit price</th>
+              <th scope="col" className="px-3 py-2 text-right font-semibold">Tax</th>
+              <th scope="col" className="py-2 pl-3 text-right font-semibold">Amount</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.lines.length === 0 ? (
+              <tr>
+                <td colSpan={5} className="py-4 text-center">
+                  <Muted>No line items yet</Muted>
+                </td>
+              </tr>
+            ) : (
+              data.lines.map((line) => {
+                const valid = line.lineTotal !== null;
+                return (
+                  <tr key={line.key} className="border-b align-top last:border-b-0">
+                    <td className="py-2.5 pr-3 break-words">{line.description || <Muted>No description</Muted>}</td>
+                    <td className="px-3 py-2.5 text-right tabular-nums">{valid ? formatQuantity(line.quantity) : line.quantity}</td>
+                    <td className="px-3 py-2.5 text-right tabular-nums">{valid ? money(line.unitPrice) : line.unitPrice}</td>
+                    <td className="px-3 py-2.5 text-right tabular-nums">{valid ? formatPercent(line.taxRate) : line.taxRate}</td>
+                    <td className="py-2.5 pl-3 text-right tabular-nums">
+                      {line.lineTotal !== null ? money(line.lineTotal) : <Muted>-</Muted>}
+                    </td>
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      <dl className="ml-auto grid w-full max-w-72 grid-cols-[1fr_auto] gap-x-6 gap-y-1.5 border-t pt-4">
+        <dt className="text-muted-foreground">Subtotal</dt>
+        <dd className="text-right tabular-nums">{money(data.subtotal)}</dd>
+        <dt className="text-muted-foreground">Tax</dt>
+        <dd className="text-right tabular-nums">{money(data.taxTotal)}</dd>
+        <dt className="text-base font-semibold">Total</dt>
+        <dd className="text-right text-base font-semibold tabular-nums">
+          {data.totalTooLarge ? <span className="text-destructive">Too large</span> : money(data.total)}
+        </dd>
+      </dl>
+
+      {data.notes && (
+        <section>
+          <Heading>Notes</Heading>
+          <p className="break-words whitespace-pre-line">{data.notes}</p>
+        </section>
+      )}
+    </article>
+  );
+}

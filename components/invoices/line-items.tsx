@@ -13,7 +13,9 @@ import { Label } from "@/components/ui/label";
 export const SELECT_CLASS =
   "h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-base outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm dark:bg-input/30";
 
-const ROW_GRID = "grid gap-3 md:grid-cols-[11rem_minmax(0,1fr)_5rem_7rem_6rem_7rem_2rem] md:items-start";
+// Rows switch to the one-line grid by their container's width, not the
+// viewport's, so they also stack in the narrow split-view column.
+const ROW_GRID = "grid gap-3 @3xl:grid-cols-[11rem_minmax(0,1fr)_5rem_7rem_6rem_7rem_2rem] @3xl:items-start";
 
 type Props = {
   lines: InvoiceLineInput[];
@@ -40,14 +42,14 @@ export function LineItems({ lines, services, amounts, currency, fieldErrors, onC
   };
 
   return (
-    <div className="grid gap-4">
+    <div className="@container grid gap-4">
       {fieldErrors.items && (
         <p id="items-error" tabIndex={-1} role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
           {fieldErrors.items}
         </p>
       )}
 
-      <div className={`${ROW_GRID} hidden text-sm font-medium text-muted-foreground md:grid`} aria-hidden>
+      <div className={`${ROW_GRID} hidden text-sm font-medium text-muted-foreground @3xl:grid`} aria-hidden>
         <span>Service</span>
         <span>Description</span>
         <span>Qty</span>
@@ -65,7 +67,7 @@ export function LineItems({ lines, services, amounts, currency, fieldErrors, onC
           const a11y = (field: LineField) =>
             error(field) ? { "aria-invalid": true, "aria-describedby": `${id(field)}-error` } : {};
           const label = (field: LineField, text: string) => (
-            <Label htmlFor={id(field)} className="text-xs md:sr-only">
+            <Label htmlFor={id(field)} className="text-xs @3xl:sr-only">
               <span className="sr-only">Line {n} </span>
               {text}
             </Label>
@@ -147,12 +149,12 @@ export function LineItems({ lines, services, amounts, currency, fieldErrors, onC
                 />
                 {message("taxRate")}
               </div>
-              <div className="grid gap-1.5 md:text-right">
-                <span className="text-xs font-medium md:sr-only">
+              <div className="grid gap-1.5 @3xl:text-right">
+                <span className="text-xs font-medium @3xl:sr-only">
                   <span className="sr-only">Line {n} </span>
                   Amount
                 </span>
-                <p className="flex h-8 items-center tabular-nums md:justify-end">
+                <p className="flex h-8 items-center tabular-nums @3xl:justify-end">
                   {amounts[index]?.tooLarge ? (
                     <span className="text-destructive">Too large</span>
                   ) : amounts[index]?.lineTotal ? (
@@ -162,7 +164,7 @@ export function LineItems({ lines, services, amounts, currency, fieldErrors, onC
                   )}
                 </p>
               </div>
-              <div className="flex items-end md:pt-0">
+              <div className="flex items-end @3xl:pt-0">
                 <Button
                   type="button"
                   variant="ghost"
