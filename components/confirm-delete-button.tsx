@@ -2,8 +2,6 @@
 
 import { useActionState } from "react";
 import { Trash2Icon } from "lucide-react";
-import { deleteClient } from "@/app/(app)/clients/actions";
-import type { DeleteClientResult } from "@/lib/clients";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -16,13 +14,18 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 
-type Props = { id: string; name: string };
+type DeleteResult = { success: false; error: string };
 
-export function DeleteClientButton({ id, name }: Props) {
-  const [state, formAction, pending] = useActionState<DeleteClientResult | null>(
-    deleteClient.bind(null, id),
-    null,
-  );
+type Props = {
+  // A server action with the record id already bound; it redirects on success.
+  action: () => Promise<DeleteResult>;
+  title: string;
+  description: string;
+  confirmLabel: string;
+};
+
+export function ConfirmDeleteButton({ action, title, description, confirmLabel }: Props) {
+  const [state, formAction, pending] = useActionState<DeleteResult | null>(action, null);
 
   return (
     <Dialog>
@@ -34,8 +37,8 @@ export function DeleteClientButton({ id, name }: Props) {
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Delete {name}?</DialogTitle>
-          <DialogDescription>This permanently removes the client. This can&apos;t be undone.</DialogDescription>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
         {state && (
           <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
@@ -50,7 +53,7 @@ export function DeleteClientButton({ id, name }: Props) {
               </Button>
             </DialogClose>
             <Button type="submit" variant="destructive" disabled={pending}>
-              {pending ? "Deleting..." : "Delete client"}
+              {pending ? "Deleting..." : confirmLabel}
             </Button>
           </DialogFooter>
         </form>

@@ -2,54 +2,25 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { isValidId, parseForm } from "@/lib/form";
 import { prisma } from "@/lib/prisma";
 import {
   CLIENT_FIELDS,
   clientSchema,
-  type ClientField,
   type ClientFormResult,
   type DeleteClientResult,
 } from "@/lib/clients";
 
 const GONE_ERROR = "This client no longer exists.";
 const SAVE_ERROR = "Couldn't save the client. Try again.";
-
-type Parsed =
-  | { ok: true; data: ReturnType<typeof clientSchema.parse> }
-  | { ok: false; result: ClientFormResult };
-
-function parseClientForm(formData: FormData): Parsed & { values: Record<ClientField, string> } {
-  const values = Object.fromEntries(
-    CLIENT_FIELDS.map((field) => {
-      const value = formData.get(field);
-      return [field, typeof value === "string" ? value : ""];
-    }),
-  ) as Record<ClientField, string>;
-
-  const parsed = clientSchema.safeParse(values);
-  if (parsed.success) return { ok: true, data: parsed.data, values };
-
-  const fieldErrors: Partial<Record<ClientField, string>> = {};
-  for (const issue of parsed.error.issues) {
-    const field = issue.path[0] as ClientField;
-    fieldErrors[field] ??= issue.message;
-  }
-  return {
-    ok: false,
-    values,
-    result: { success: false, error: "Please fix the highlighted fields.", fieldErrors, values },
-  };
-}
-
-// Bound ids round-trip through the browser, so treat them as untrusted input.
-const isValidId = (id: unknown): id is string => typeof id === "string" && id.length > 0 && id.length <= 64;
+const INVALID_ERROR = "Please fix the highlighted fields.";
 
 export async function createClient(
   _prevState: ClientFormResult | null,
   formData: FormData,
 ): Promise<ClientFormResult> {
-  const parsed = parseClientForm(formData);
-  if (!parsed.ok) return parsed.result;
+  const parsed = parseForm(clientSchema, CLIENT_FIELDS, formData);
+  if (!parsed.ok) return { success: false, error: INVALID_ERROR, fieldErrors: parsed.fieldErrors, values: parsed.values };
 
   let id: string;
   try {
@@ -68,8 +39,8 @@ export async function updateClient(
   _prevState: ClientFormResult | null,
   formData: FormData,
 ): Promise<ClientFormResult> {
-  const parsed = parseClientForm(formData);
-  if (!parsed.ok) return parsed.result;
+  const parsed = parseForm(clientSchema, CLIENT_FIELDS, formData);
+  if (!parsed.ok) return { success: false, error: INVALID_ERROR, fieldErrors: parsed.fieldErrors, values: parsed.values };
   if (!isValidId(id)) return { success: false, error: GONE_ERROR, values: parsed.values };
 
   try {

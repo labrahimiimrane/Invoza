@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense } from "react";
-import { SettingsIcon, UsersIcon } from "lucide-react";
+import { PackageIcon, SettingsIcon, UsersIcon } from "lucide-react";
 import {
   Sidebar,
   SidebarContent,
@@ -17,6 +17,7 @@ import {
 
 const NAV_ITEMS = [
   { href: "/clients", label: "Clients", icon: UsersIcon },
+  { href: "/services", label: "Services", icon: PackageIcon },
   { href: "/settings", label: "Settings", icon: SettingsIcon },
 ];
 

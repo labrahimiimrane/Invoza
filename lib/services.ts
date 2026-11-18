@@ -1,0 +1,84 @@
+import { cache } from "react";
+import { z } from "zod";
+import { DECIMAL_2DP, RATE_2DP, isRateInRange } from "@/lib/money";
+import { prisma } from "@/lib/prisma";
+import { optionalText } from "@/lib/validation";
+
+export const SERVICE_FIELDS = ["name", "description", "unitPrice", "defaultTaxRate"] as const;
+export type ServiceField = (typeof SERVICE_FIELDS)[number];
+
+// Decimals cross the server/client boundary as fixed 2-decimal strings.
+export type ServiceDTO = {
+  id: string;
+  name: string;
+  description: string | null;
+  unitPrice: string;
+  defaultTaxRate: string;
+};
+
+// Create and update redirect on success, so the action state only holds failures.
+export type ServiceFormResult = {
+  success: false;
+  error: string;
+  fieldErrors?: Partial<Record<ServiceField, string>>;
+  values?: Record<ServiceField, string>;
+};
+
+export type DeleteServiceResult = { success: false; error: string };
+
+export const serviceSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1, "Service name is required")
+    .max(120, "Service name must be 120 characters or fewer"),
+  description: optionalText(500, "Description"),
+  unitPrice: z
+    .string()
+    .trim()
+    .min(1, "Unit price is required")
+    .regex(DECIMAL_2DP, "Enter an amount like 150 or 150.50"),
+  defaultTaxRate: z
+    .string()
+    .trim()
+    .min(1, "Tax rate is required")
+    .refine(
+      (value) => RATE_2DP.test(value) && isRateInRange(value),
+      "Enter a rate between 0 and 100, up to 2 decimals",
+    ),
+});
+
+const SERVICE_SELECT = {
+  id: true,
+  name: true,
+  description: true,
+  unitPrice: true,
+  defaultTaxRate: true,
+} as const;
+
+type ServiceRow = {
+  id: string;
+  name: string;
+  description: string | null;
+  unitPrice: { toFixed(digits: number): string };
+  defaultTaxRate: { toFixed(digits: number): string };
+};
+
+const toDTO = (row: ServiceRow): ServiceDTO => ({
+  id: row.id,
+  name: row.name,
+  description: row.description,
+  unitPrice: row.unitPrice.toFixed(2),
+  defaultTaxRate: row.defaultTaxRate.toFixed(2),
+});
+
+export async function listServices(): Promise<ServiceDTO[]> {
+  const rows = await prisma.service.findMany({ orderBy: { name: "asc" }, select: SERVICE_SELECT });
+  return rows.map(toDTO);
+}
+
+// cache() shares one lookup between generateMetadata and the page in a single render.
+export const getService = cache(async (id: string): Promise<ServiceDTO | null> => {
+  const row = await prisma.service.findUnique({ where: { id }, select: SERVICE_SELECT });
+  return row && toDTO(row);
+});

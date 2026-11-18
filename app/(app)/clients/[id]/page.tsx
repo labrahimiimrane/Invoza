@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeftIcon, PencilIcon } from "lucide-react";
-import { DeleteClientButton } from "@/components/clients/delete-client-button";
+import { deleteClient } from "@/app/(app)/clients/actions";
+import { ConfirmDeleteButton } from "@/components/confirm-delete-button";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { getClient, type ClientDTO } from "@/lib/clients";
@@ -38,7 +39,12 @@ export default async function ClientPage({ params }: PageProps<"/clients/[id]">)
               Edit
             </Link>
           </Button>
-          <DeleteClientButton id={client.id} name={client.name} />
+          <ConfirmDeleteButton
+            action={deleteClient.bind(null, client.id)}
+            title={`Delete ${client.name}?`}
+            description={"This permanently removes the client. This can't be undone."}
+            confirmLabel="Delete client"
+          />
         </div>
       </div>
       <Card>

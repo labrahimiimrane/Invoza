@@ -1,0 +1,30 @@
+// Money and rates stay strings end to end: validated by pattern, stored in
+// Decimal columns, and formatted from the string, never through a JS number.
+
+// Unit price: up to 10 integer digits (fits Decimal(12, 2)) and 2 decimals.
+export const DECIMAL_2DP = /^\d{1,10}(\.\d{1,2})?$/;
+
+// Percentage rate: up to 3 integer digits and 2 decimals; range checked separately.
+export const RATE_2DP = /^\d{1,3}(\.\d{1,2})?$/;
+
+// True when a RATE_2DP string is between 0 and 100 inclusive.
+export function isRateInRange(rate: string): boolean {
+  const [whole, fraction = ""] = rate.split(".");
+  const integer = whole.replace(/^0+(?=\d)/, "");
+  if (integer.length < 3) return true;
+  return integer === "100" && /^0*$/.test(fraction);
+}
+
+export function formatMoney(amount: string, currency: string | null): string {
+  const format = currency
+    ? new Intl.NumberFormat("en", { style: "currency", currency })
+    : new Intl.NumberFormat("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  // Intl formats numeric strings exactly, so no float conversion is needed.
+  return format.format(amount as Intl.StringNumericLiteral);
+}
+
+// "20.00" -> "20%", "5.50" -> "5.5%", "0.00" -> "0%".
+export function formatPercent(rate: string): string {
+  const trimmed = rate.includes(".") ? rate.replace(/\.?0+$/, "") : rate;
+  return `${trimmed}%`;
+}
