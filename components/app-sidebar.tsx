@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense } from "react";
-import { FileTextIcon, PackageIcon, SettingsIcon, UsersIcon } from "lucide-react";
+import { FileTextIcon, LayoutDashboardIcon, PackageIcon, SettingsIcon, UsersIcon } from "lucide-react";
 import {
   Sidebar,
   SidebarContent,
@@ -16,18 +16,23 @@ import {
 } from "@/components/ui/sidebar";
 
 const NAV_ITEMS = [
+  { href: "/", label: "Dashboard", icon: LayoutDashboardIcon },
   { href: "/invoices", label: "Invoices", icon: FileTextIcon },
   { href: "/clients", label: "Clients", icon: UsersIcon },
   { href: "/services", label: "Services", icon: PackageIcon },
   { href: "/settings", label: "Settings", icon: SettingsIcon },
 ];
 
+// "/" would prefix-match every page, so the dashboard matches only exactly.
+const isActive = (pathname: string | null, href: string) =>
+  pathname !== null && (href === "/" ? pathname === "/" : pathname.startsWith(href));
+
 function NavMenu({ pathname }: { pathname: string | null }) {
   return (
     <SidebarMenu>
       {NAV_ITEMS.map(({ href, label, icon: Icon }) => (
         <SidebarMenuItem key={href}>
-          <SidebarMenuButton asChild isActive={pathname?.startsWith(href) ?? false}>
+          <SidebarMenuButton asChild isActive={isActive(pathname, href)}>
             <Link href={href}>
               <Icon />
               <span>{label}</span>
