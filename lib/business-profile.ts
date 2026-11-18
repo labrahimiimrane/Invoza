@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import { optionalEmail, optionalText } from "@/lib/validation";
 
 // The MVP has exactly one business profile; every read and write targets this row.
 export const BUSINESS_PROFILE_ID = "default";
@@ -34,23 +35,13 @@ export function getCurrencyOptions(): { code: string; label: string }[] {
   }));
 }
 
-const optionalText = (max: number, label: string) =>
-  z
-    .string()
-    .trim()
-    .max(max, `${label} must be ${max} characters or fewer`)
-    .transform((value) => (value === "" ? null : value));
-
 export const businessProfileSchema = z.object({
   name: z
     .string()
     .trim()
     .min(1, "Business name is required")
     .max(120, "Business name must be 120 characters or fewer"),
-  email: optionalText(254, "Email").refine(
-    (value) => value === null || z.email().safeParse(value).success,
-    "Enter a valid email address",
-  ),
+  email: optionalEmail("Email"),
   phone: optionalText(40, "Phone"),
   address: optionalText(500, "Address"),
   currency: z.string().refine((value) => CURRENCY_CODES.has(value), "Choose a currency"),

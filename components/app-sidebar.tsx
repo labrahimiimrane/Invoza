@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { SettingsIcon } from "lucide-react";
+import { Suspense } from "react";
+import { SettingsIcon, UsersIcon } from "lucide-react";
 import {
   Sidebar,
   SidebarContent,
@@ -14,11 +15,33 @@ import {
   SidebarMenuItem,
 } from "@/components/ui/sidebar";
 
-const NAV_ITEMS = [{ href: "/settings", label: "Settings", icon: SettingsIcon }];
+const NAV_ITEMS = [
+  { href: "/clients", label: "Clients", icon: UsersIcon },
+  { href: "/settings", label: "Settings", icon: SettingsIcon },
+];
+
+function NavMenu({ pathname }: { pathname: string | null }) {
+  return (
+    <SidebarMenu>
+      {NAV_ITEMS.map(({ href, label, icon: Icon }) => (
+        <SidebarMenuItem key={href}>
+          <SidebarMenuButton asChild isActive={pathname?.startsWith(href) ?? false}>
+            <Link href={href}>
+              <Icon />
+              <span>{label}</span>
+            </Link>
+          </SidebarMenuButton>
+        </SidebarMenuItem>
+      ))}
+    </SidebarMenu>
+  );
+}
+
+function ActiveNavMenu() {
+  return <NavMenu pathname={usePathname()} />;
+}
 
 export function AppSidebar() {
-  const pathname = usePathname();
-
   return (
     <Sidebar>
       <SidebarHeader>
@@ -32,18 +55,12 @@ export function AppSidebar() {
       <SidebarContent>
         <SidebarGroup>
           <SidebarGroupContent>
-            <SidebarMenu>
-              {NAV_ITEMS.map(({ href, label, icon: Icon }) => (
-                <SidebarMenuItem key={href}>
-                  <SidebarMenuButton asChild isActive={pathname.startsWith(href)}>
-                    <Link href={href}>
-                      <Icon />
-                      <span>{label}</span>
-                    </Link>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              ))}
-            </SidebarMenu>
+            {/* Dynamic routes (e.g. /clients/[id]) only know the path at request
+                time, so the active state streams in; the fallback is the same
+                nav without highlighting. */}
+            <Suspense fallback={<NavMenu pathname={null} />}>
+              <ActiveNavMenu />
+            </Suspense>
           </SidebarGroupContent>
         </SidebarGroup>
       </SidebarContent>
