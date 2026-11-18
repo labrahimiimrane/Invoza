@@ -1,10 +1,13 @@
+import { cache } from "react";
 import { z } from "zod";
+import type { InvoiceStatus } from "@/app/generated/prisma/client";
 import { getBusinessProfile } from "@/lib/business-profile";
 import { listClients } from "@/lib/clients";
 import { isValidId } from "@/lib/form";
-import { INVOICE_FIELDS, MAX_LINES, isValidQuantity, type CreateInvoiceResult } from "@/lib/invoice-fields";
+import { INVOICE_FIELDS, MAX_LINES, isValidQuantity, type InvoiceFailure } from "@/lib/invoice-fields";
 import { calculateInvoice, type InvoiceAmounts } from "@/lib/invoice-math";
 import { DECIMAL_2DP, RATE_2DP, isRateInRange } from "@/lib/money";
+import { prisma } from "@/lib/prisma";
 import { listServices } from "@/lib/services";
 import { optionalText } from "@/lib/validation";
 
@@ -75,7 +78,7 @@ const collect = (issues: z.core.$ZodIssue[], prefix: string[], into: Record<stri
 
 export function parseInvoiceForm(
   formData: FormData,
-): { ok: true; data: ParsedInvoice } | { ok: false; result: CreateInvoiceResult } {
+): { ok: true; data: ParsedInvoice } | { ok: false; result: InvoiceFailure } {
   const read = (name: string) => {
     const value = formData.get(name);
     return typeof value === "string" ? value : "";
@@ -132,3 +135,112 @@ export async function getInvoiceFormData() {
   const [profile, clients, services] = await Promise.all([getBusinessProfile(), listClients(), listServices()]);
   return { profile, clients, services };
 }
+
+export const STATUS_LABELS: Record<InvoiceStatus, string> = {
+  DRAFT: "Draft",
+  UNPAID: "Unpaid",
+  PAID: "Paid",
+  OVERDUE: "Overdue",
+};
+
+// Decimals cross the server/client boundary as fixed 2-decimal strings and
+// @db.Date columns (UTC midnight) as YYYY-MM-DD.
+export type InvoiceListItem = {
+  id: string;
+  number: string;
+  clientName: string;
+  clientCompanyName: string | null;
+  issueDate: string;
+  dueDate: string;
+  status: InvoiceStatus;
+  total: string;
+  currency: string;
+};
+
+export type InvoiceItemDTO = {
+  id: string;
+  serviceId: string | null;
+  description: string;
+  quantity: string;
+  unitPrice: string;
+  taxRate: string;
+  lineTotal: string;
+};
+
+export type InvoiceDetail = InvoiceListItem & {
+  clientId: string;
+  clientEmail: string | null;
+  clientBillingAddress: string | null;
+  notes: string | null;
+  subtotal: string;
+  taxTotal: string;
+  items: InvoiceItemDTO[];
+};
+
+const toDateString = (date: Date) => date.toISOString().slice(0, 10);
+
+const LIST_SELECT = {
+  id: true,
+  number: true,
+  clientName: true,
+  clientCompanyName: true,
+  issueDate: true,
+  dueDate: true,
+  status: true,
+  total: true,
+  currency: true,
+} as const;
+
+export async function listInvoices(): Promise<InvoiceListItem[]> {
+  const rows = await prisma.invoice.findMany({ orderBy: [{ createdAt: "desc" }, { number: "desc" }], select: LIST_SELECT });
+  return rows.map((row) => ({
+    ...row,
+    issueDate: toDateString(row.issueDate),
+    dueDate: toDateString(row.dueDate),
+    total: row.total.toFixed(2),
+  }));
+}
+
+// cache() shares one lookup between generateMetadata and the page in a single render.
+export const getInvoice = cache(async (id: string): Promise<InvoiceDetail | null> => {
+  const row = await prisma.invoice.findUnique({
+    where: { id },
+    select: {
+      ...LIST_SELECT,
+      clientId: true,
+      clientEmail: true,
+      clientBillingAddress: true,
+      notes: true,
+      subtotal: true,
+      taxTotal: true,
+      items: {
+        orderBy: { position: "asc" },
+        select: {
+          id: true,
+          serviceId: true,
+          description: true,
+          quantity: true,
+          unitPrice: true,
+          taxRate: true,
+          lineTotal: true,
+        },
+      },
+    },
+  });
+  if (!row) return null;
+  return {
+    ...row,
+    issueDate: toDateString(row.issueDate),
+    dueDate: toDateString(row.dueDate),
+    subtotal: row.subtotal.toFixed(2),
+    taxTotal: row.taxTotal.toFixed(2),
+    total: row.total.toFixed(2),
+    items: row.items.map((item) => ({
+      ...item,
+      quantity: item.quantity.toFixed(2),
+      unitPrice: item.unitPrice.toFixed(2),
+      taxRate: item.taxRate.toFixed(2),
+      lineTotal: item.lineTotal.toFixed(2),
+    })),
+  };
+});

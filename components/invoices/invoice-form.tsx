@@ -1,6 +1,7 @@
 "use client";
 
 import { startTransition, useActionState, useEffect, useRef, useState, type FormEvent } from "react";
+import Link from "next/link";
 import { CheckCircle2Icon } from "lucide-react";
 import { createInvoice } from "@/app/(app)/invoices/actions";
 import type { ClientDTO } from "@/lib/clients";
@@ -11,6 +12,7 @@ import {
   type CreateInvoiceResult,
   type InvoiceField,
   type InvoiceLineInput,
+  type LineField,
 } from "@/lib/invoice-fields";
 import { previewInvoice, type InvoicePreview } from "@/lib/invoice-math";
 import { formatMoney } from "@/lib/money";
@@ -22,28 +24,66 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 
-type Props = {
+type InvoiceAction = (prevState: CreateInvoiceResult | null, formData: FormData) => Promise<CreateInvoiceResult>;
+
+type SharedProps = {
   clients: ClientDTO[];
   services: ServiceDTO[];
   currency: string;
-  today: string; // YYYY-MM-DD, passed in so the default date is a test seam
+};
+
+type FormProps = SharedProps & {
+  action: InvoiceAction;
+  initialHeader: Record<InvoiceField, string>;
+  initialLines: Record<LineField, string>[];
+  submitLabel: string;
+  cancelHref?: string;
+  onReset?: () => void;
 };
 
 // Remounting the form (new key) is how "Create another invoice" resets every
 // piece of state, including the action result.
-export function NewInvoice(props: Props) {
+export function NewInvoice({ today, ...props }: SharedProps & { today: string }) {
+  // `today` (YYYY-MM-DD) is passed in so the default date is a test seam.
   const [formKey, setFormKey] = useState(0);
-  return <InvoiceForm key={formKey} {...props} onReset={() => setFormKey((key) => key + 1)} />;
+  return (
+    <InvoiceForm
+      key={formKey}
+      {...props}
+      action={createInvoice}
+      initialHeader={{ clientId: "", issueDate: today, dueDate: "", notes: "" }}
+      initialLines={[EMPTY_LINE]}
+      submitLabel="Create invoice"
+      onReset={() => setFormKey((key) => key + 1)}
+    />
+  );
 }
 
-let nextLineKey = 0;
-const newLine = (): InvoiceLineInput => ({
-  key: `line-${nextLineKey++}`,
+// Edit redirects to the invoice on success, so it never shows the success card.
+export function EditInvoice(
+  props: SharedProps & {
+    action: InvoiceAction;
+    header: Record<InvoiceField, string>;
+    lines: Record<LineField, string>[];
+    cancelHref: string;
+  },
+) {
+  const { header, lines, ...rest } = props;
+  return <InvoiceForm {...rest} initialHeader={header} initialLines={lines} submitLabel="Save changes" />;
+}
+
+const EMPTY_LINE: Record<LineField, string> = {
   serviceId: "",
   description: "",
   quantity: "1",
   unitPrice: "",
   taxRate: "0",
+};
+
+let nextLineKey = 0;
+const newLine = (values: Record<LineField, string> = EMPTY_LINE): InvoiceLineInput => ({
+  key: `line-${nextLineKey++}`,
+  ...values,
 });
 
 // On-screen order, used to focus the first invalid field.
@@ -55,15 +95,20 @@ const errorTargets = (lineCount: number) => [
   ).flat(),
 ];
 
-function InvoiceForm({ clients, services, currency, today, onReset }: Props & { onReset: () => void }) {
-  const [state, formAction, pending] = useActionState<CreateInvoiceResult | null, FormData>(createInvoice, null);
-  const [header, setHeader] = useState<Record<InvoiceField, string>>({
-    clientId: "",
-    issueDate: today,
-    dueDate: "",
-    notes: "",
-  });
-  const [lines, setLines] = useState<InvoiceLineInput[]>(() => [newLine()]);
+function InvoiceForm({
+  clients,
+  services,
+  currency,
+  action,
+  initialHeader,
+  initialLines,
+  submitLabel,
+  cancelHref,
+  onReset,
+}: FormProps) {
+  const [state, formAction, pending] = useActionState<CreateInvoiceResult | null, FormData>(action, null);
+  const [header, setHeader] = useState<Record<InvoiceField, string>>(initialHeader);
+  const [lines, setLines] = useState<InvoiceLineInput[]>(() => initialLines.map((line) => newLine(line)));
   // F-04: line errors are keyed by row index, so once a row is removed the last
   // result's line errors may point at the wrong rows. Remember which result was
   // dismissed: its line errors stay hidden, including while the next save is
@@ -108,8 +153,15 @@ function InvoiceForm({ clients, services, currency, today, onReset }: Props & { 
         </CardHeader>
         <CardContent className="grid gap-4">
           <p className="text-2xl font-semibold tabular-nums">{formatMoney(state.data.total, state.data.currency)}</p>
-          <div>
-            <Button onClick={onReset}>Create another invoice</Button>
+          <div className="flex flex-wrap gap-2">
+            <Button asChild>
+              <Link href={`/invoices/${state.data.id}`}>View invoice</Link>
+            </Button>
+            {onReset && (
+              <Button variant="outline" onClick={onReset}>
+                Create another invoice
+              </Button>
+            )}
           </div>
         </CardContent>
       </Card>
@@ -223,10 +275,15 @@ function InvoiceForm({ clients, services, currency, today, onReset }: Props & { 
         </CardContent>
       </Card>
 
-      <div>
+      <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={pending}>
-          {pending ? "Saving..." : "Create invoice"}
+          {pending ? "Saving..." : submitLabel}
         </Button>
+        {cancelHref && (
+          <Button variant="outline" asChild>
+            <Link href={cancelHref}>Cancel</Link>
+          </Button>
+        )}
       </div>
     </form>
   );

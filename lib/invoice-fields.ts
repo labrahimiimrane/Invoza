@@ -22,3 +22,6 @@ export type CreateInvoiceResult =
       // Keys: "clientId", "issueDate", "dueDate", "notes", "items", "items.<index>.<field>".
       fieldErrors?: Record<string, string>;
     };
+
+// Update and delete redirect on success, so their results only hold failures.
+export type InvoiceFailure = Extract<CreateInvoiceResult, { success: false }>;

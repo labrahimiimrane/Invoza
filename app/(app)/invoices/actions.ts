@@ -1,22 +1,78 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { BUSINESS_PROFILE_ID } from "@/lib/business-profile";
-import type { CreateInvoiceResult } from "@/lib/invoice-fields";
-import { INVALID_ERROR, parseInvoiceForm } from "@/lib/invoices";
+import { isValidId } from "@/lib/form";
+import type { CreateInvoiceResult, InvoiceFailure } from "@/lib/invoice-fields";
+import { INVALID_ERROR, parseInvoiceForm, type ParsedInvoice } from "@/lib/invoices";
 import { prisma } from "@/lib/prisma";
+
+type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
 
 const INVOICE_SETTINGS_ID = "default";
 const NO_PROFILE_ERROR = "Add your business profile in Settings before creating invoices.";
+const SAVE_ERROR = "Couldn't save the invoice. Try again.";
+const GONE_ERROR = "This invoice no longer exists.";
 
 // Thrown inside the transaction to roll it back and report an expected problem.
 class InvoiceInputError extends Error {
-  constructor(readonly result: CreateInvoiceResult & { success: false }) {
+  constructor(readonly result: InvoiceFailure) {
     super(result.error);
   }
 }
 
 const formatNumber = (prefix: string, value: number) => `${prefix}${String(value).padStart(4, "0")}`;
+
+// Copies the client's details onto the invoice so later client edits don't change it.
+async function snapshotClient(tx: Tx, clientId: string) {
+  const client = await tx.client.findUnique({
+    where: { id: clientId },
+    select: { name: true, companyName: true, email: true, billingAddress: true },
+  });
+  if (!client) {
+    throw new InvoiceInputError({
+      success: false,
+      error: INVALID_ERROR,
+      fieldErrors: { clientId: "This client no longer exists. Choose another." },
+    });
+  }
+  return {
+    clientName: client.name,
+    clientCompanyName: client.companyName,
+    clientEmail: client.email,
+    clientBillingAddress: client.billingAddress,
+  };
+}
+
+// serviceId is provenance only: a service deleted meanwhile just becomes null.
+async function itemRows(tx: Tx, { items, amounts }: ParsedInvoice) {
+  const requested = [...new Set(items.flatMap((item) => (item.serviceId ? [item.serviceId] : [])))];
+  const existing = new Set(
+    requested.length === 0
+      ? []
+      : (await tx.service.findMany({ where: { id: { in: requested } }, select: { id: true } })).map((s) => s.id),
+  );
+  return items.map((item, position) => ({
+    serviceId: item.serviceId && existing.has(item.serviceId) ? item.serviceId : null,
+    description: item.description,
+    quantity: item.quantity,
+    unitPrice: item.unitPrice,
+    taxRate: item.taxRate,
+    lineTotal: amounts.lines[position].lineTotal,
+    position,
+  }));
+}
+
+const headerData = ({ clientId, issueDate, dueDate, notes, amounts }: ParsedInvoice) => ({
+  clientId,
+  issueDate,
+  dueDate,
+  notes,
+  subtotal: amounts.subtotal,
+  taxTotal: amounts.taxTotal,
+  total: amounts.total,
+});
 
 export async function createInvoice(
   _prevState: CreateInvoiceResult | null,
@@ -24,7 +80,6 @@ export async function createInvoice(
 ): Promise<CreateInvoiceResult> {
   const parsed = parseInvoiceForm(formData);
   if (!parsed.ok) return parsed.result;
-  const { clientId, issueDate, dueDate, notes, items, amounts } = parsed.data;
 
   try {
     const invoice = await prisma.$transaction(async (tx) => {
@@ -34,25 +89,8 @@ export async function createInvoice(
       });
       if (!profile) throw new InvoiceInputError({ success: false, error: NO_PROFILE_ERROR });
 
-      const client = await tx.client.findUnique({
-        where: { id: clientId },
-        select: { name: true, companyName: true, email: true, billingAddress: true },
-      });
-      if (!client) {
-        throw new InvoiceInputError({
-          success: false,
-          error: INVALID_ERROR,
-          fieldErrors: { clientId: "This client no longer exists. Choose another." },
-        });
-      }
-
-      // serviceId is provenance only: a service deleted meanwhile just becomes null.
-      const requested = [...new Set(items.flatMap((item) => (item.serviceId ? [item.serviceId] : [])))];
-      const existing = new Set(
-        requested.length === 0
-          ? []
-          : (await tx.service.findMany({ where: { id: { in: requested } }, select: { id: true } })).map((s) => s.id),
-      );
+      const client = await snapshotClient(tx, parsed.data.clientId);
+      const items = await itemRows(tx, parsed.data);
 
       // Taking the number last means an invalid save never consumes one; the row
       // lock taken by this UPDATE serialises concurrent saves.
@@ -64,40 +102,76 @@ export async function createInvoice(
 
       return tx.invoice.create({
         data: {
+          ...headerData(parsed.data),
+          ...client,
           number: formatNumber(settings.numberPrefix, settings.nextNumber - 1),
-          clientId,
-          clientName: client.name,
-          clientCompanyName: client.companyName,
-          clientEmail: client.email,
-          clientBillingAddress: client.billingAddress,
-          issueDate,
-          dueDate,
           currency: profile.currency,
-          notes,
-          subtotal: amounts.subtotal,
-          taxTotal: amounts.taxTotal,
-          total: amounts.total,
-          items: {
-            create: items.map((item, position) => ({
-              serviceId: item.serviceId && existing.has(item.serviceId) ? item.serviceId : null,
-              description: item.description,
-              quantity: item.quantity,
-              unitPrice: item.unitPrice,
-              taxRate: item.taxRate,
-              lineTotal: amounts.lines[position].lineTotal,
-              position,
-            })),
-          },
+          items: { create: items },
         },
         select: { id: true, number: true, clientName: true, total: true, currency: true },
       });
     });
 
+    revalidatePath("/invoices");
     revalidatePath("/invoices/new");
     return { success: true, data: { ...invoice, total: invoice.total.toFixed(2) } };
   } catch (error) {
     if (error instanceof InvoiceInputError) return error.result;
     console.error("Failed to create invoice", error);
-    return { success: false, error: "Couldn't save the invoice. Try again." };
+    return { success: false, error: SAVE_ERROR };
   }
+}
+
+export async function updateInvoice(
+  id: string,
+  _prevState: unknown,
+  formData: FormData,
+): Promise<InvoiceFailure> {
+  const parsed = parseInvoiceForm(formData);
+  if (!parsed.ok) return parsed.result;
+  if (!isValidId(id)) return { success: false, error: GONE_ERROR };
+
+  try {
+    await prisma.$transaction(async (tx) => {
+      const current = await tx.invoice.findUnique({ where: { id }, select: { clientId: true } });
+      if (!current) throw new InvoiceInputError({ success: false, error: GONE_ERROR });
+
+      // Keep the stored client details unless a different client was picked.
+      const client =
+        current.clientId === parsed.data.clientId ? {} : await snapshotClient(tx, parsed.data.clientId);
+      const items = await itemRows(tx, parsed.data);
+
+      // Number, currency and status never change here; the last save wins.
+      await tx.invoice.update({
+        where: { id },
+        data: { ...headerData(parsed.data), ...client, items: { deleteMany: {}, create: items } },
+        select: { id: true },
+      });
+    });
+  } catch (error) {
+    if (error instanceof InvoiceInputError) return error.result;
+    console.error("Failed to update invoice", error);
+    return { success: false, error: SAVE_ERROR };
+  }
+
+  revalidatePath("/invoices");
+  revalidatePath(`/invoices/${id}`);
+  redirect(`/invoices/${id}`);
+}
+
+export async function deleteInvoice(id: string): Promise<InvoiceFailure> {
+  // Deleting is idempotent: a missing or already-deleted invoice counts as success.
+  // Line items cascade; numbers are never reused because nextNumber only increments.
+  if (isValidId(id)) {
+    try {
+      await prisma.invoice.deleteMany({ where: { id } });
+    } catch (error) {
+      console.error("Failed to delete invoice", error);
+      return { success: false, error: "Couldn't delete the invoice. Try again." };
+    }
+  }
+
+  revalidatePath("/invoices");
+  revalidatePath(`/invoices/${id}`);
+  redirect("/invoices");
 }

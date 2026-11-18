@@ -1,0 +1,48 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { updateInvoice } from "@/app/(app)/invoices/actions";
+import { EditInvoice } from "@/components/invoices/invoice-form";
+import { listClients } from "@/lib/clients";
+import { getInvoice } from "@/lib/invoices";
+import { listServices } from "@/lib/services";
+
+export async function generateMetadata({ params }: PageProps<"/invoices/[id]/edit">): Promise<Metadata> {
+  const invoice = await getInvoice((await params).id);
+  return { title: `${invoice ? `Edit ${invoice.number}` : "Invoice not found"} - Invoza` };
+}
+
+export default async function EditInvoicePage({ params }: PageProps<"/invoices/[id]/edit">) {
+  const { id } = await params;
+  const [invoice, clients, services] = await Promise.all([getInvoice(id), listClients(), listServices()]);
+  if (!invoice) notFound();
+
+  return (
+    <div className="mx-auto w-full max-w-5xl px-4 py-8 md:px-8">
+      <div className="mb-6">
+        <h1 className="text-2xl font-semibold tracking-tight">Edit invoice {invoice.number}</h1>
+        <p className="mt-1 text-muted-foreground break-words">For {invoice.clientName}</p>
+      </div>
+      {/* Stored snapshot values pre-fill the form, never the current service prices. */}
+      <EditInvoice
+        clients={clients}
+        services={services}
+        currency={invoice.currency}
+        action={updateInvoice.bind(null, invoice.id)}
+        header={{
+          clientId: invoice.clientId,
+          issueDate: invoice.issueDate,
+          dueDate: invoice.dueDate,
+          notes: invoice.notes ?? "",
+        }}
+        lines={invoice.items.map((item) => ({
+          serviceId: item.serviceId ?? "",
+          description: item.description,
+          quantity: item.quantity,
+          unitPrice: item.unitPrice,
+          taxRate: item.taxRate,
+        }))}
+        cancelHref={`/invoices/${invoice.id}`}
+      />
+    </div>
+  );
+}
