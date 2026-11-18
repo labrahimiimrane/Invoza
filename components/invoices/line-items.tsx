@@ -2,6 +2,8 @@
 
 import { PlusIcon, Trash2Icon } from "lucide-react";
 import { MAX_LINES, type InvoiceLineInput, type LineField } from "@/lib/invoice-fields";
+import type { InvoicePreview } from "@/lib/invoice-math";
+import { formatMoney } from "@/lib/money";
 import type { ServiceDTO } from "@/lib/services";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,18 +13,21 @@ import { Label } from "@/components/ui/label";
 export const SELECT_CLASS =
   "h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-base outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm dark:bg-input/30";
 
-const ROW_GRID = "grid gap-3 md:grid-cols-[11rem_minmax(0,1fr)_5rem_7rem_6rem_2rem] md:items-start";
+const ROW_GRID = "grid gap-3 md:grid-cols-[11rem_minmax(0,1fr)_5rem_7rem_6rem_7rem_2rem] md:items-start";
 
 type Props = {
   lines: InvoiceLineInput[];
   services: ServiceDTO[];
+  // Live amounts from previewInvoice, one per line in the same order.
+  amounts: InvoicePreview["lines"];
+  currency: string;
   fieldErrors: Record<string, string>;
   onChange: (index: number, patch: Partial<InvoiceLineInput>) => void;
   onAdd: () => void;
   onRemove: (index: number) => void;
 };
 
-export function LineItems({ lines, services, fieldErrors, onChange, onAdd, onRemove }: Props) {
+export function LineItems({ lines, services, amounts, currency, fieldErrors, onChange, onAdd, onRemove }: Props) {
   const pickService = (index: number, serviceId: string) => {
     const service = services.find((item) => item.id === serviceId);
     // Picking a service fills the line (still editable); "Custom item" keeps what was typed.
@@ -48,6 +53,7 @@ export function LineItems({ lines, services, fieldErrors, onChange, onAdd, onRem
         <span>Qty</span>
         <span>Unit price</span>
         <span>Tax (%)</span>
+        <span className="text-right">Amount</span>
         <span />
       </div>
 
@@ -140,6 +146,21 @@ export function LineItems({ lines, services, fieldErrors, onChange, onAdd, onRem
                   {...a11y("taxRate")}
                 />
                 {message("taxRate")}
+              </div>
+              <div className="grid gap-1.5 md:text-right">
+                <span className="text-xs font-medium md:sr-only">
+                  <span className="sr-only">Line {n} </span>
+                  Amount
+                </span>
+                <p className="flex h-8 items-center tabular-nums md:justify-end">
+                  {amounts[index]?.tooLarge ? (
+                    <span className="text-destructive">Too large</span>
+                  ) : amounts[index]?.lineTotal ? (
+                    formatMoney(amounts[index].lineTotal, currency)
+                  ) : (
+                    <span className="text-muted-foreground">-</span>
+                  )}
+                </p>
               </div>
               <div className="flex items-end md:pt-0">
                 <Button

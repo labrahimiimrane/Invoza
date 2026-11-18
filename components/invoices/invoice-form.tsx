@@ -12,6 +12,7 @@ import {
   type InvoiceField,
   type InvoiceLineInput,
 } from "@/lib/invoice-fields";
+import { previewInvoice, type InvoicePreview } from "@/lib/invoice-math";
 import { formatMoney } from "@/lib/money";
 import type { ServiceDTO } from "@/lib/services";
 import { LineItems, SELECT_CLASS } from "@/components/invoices/line-items";
@@ -63,11 +64,23 @@ function InvoiceForm({ clients, services, currency, today, onReset }: Props & { 
     notes: "",
   });
   const [lines, setLines] = useState<InvoiceLineInput[]>(() => [newLine()]);
+  // F-04: line errors are keyed by row index, so once a row is removed the last
+  // result's line errors may point at the wrong rows. Remember which result was
+  // dismissed: its line errors stay hidden, including while the next save is
+  // pending, and a new result (a different object) shows its own errors.
+  const [dismissedResult, setDismissedResult] = useState<CreateInvoiceResult | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const focusLine = useRef<number | null>(null);
 
   const failed = state && !state.success ? state : null;
   const fieldErrors = failed?.fieldErrors ?? {};
+  const lineErrorsStale = dismissedResult !== null && dismissedResult === state;
+  const isLineError = (key: string) => /^items\.\d+\./.test(key);
+  const lineFieldErrors = lineErrorsStale
+    ? Object.fromEntries(Object.entries(fieldErrors).filter(([key]) => !isLineError(key)))
+    : fieldErrors;
+  // Same function the server uses to store totals, so these always match on save.
+  const preview = previewInvoice(lines);
 
   useEffect(() => {
     if (!failed?.fieldErrors) return;
@@ -184,13 +197,15 @@ function InvoiceForm({ clients, services, currency, today, onReset }: Props & { 
       <Card>
         <CardHeader>
           <CardTitle>Line items</CardTitle>
-          <CardDescription>Pick a saved service or type a custom line. Totals are calculated when you save.</CardDescription>
+          <CardDescription>Pick a saved service or type a custom line. Totals update as you type.</CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="grid gap-6">
           <LineItems
             lines={lines}
             services={services}
-            fieldErrors={fieldErrors}
+            amounts={preview.lines}
+            currency={currency}
+            fieldErrors={lineFieldErrors}
             onChange={(index, patch) =>
               setLines((current) => current.map((line, i) => (i === index ? { ...line, ...patch } : line)))
             }
@@ -199,8 +214,12 @@ function InvoiceForm({ clients, services, currency, today, onReset }: Props & { 
               focusLine.current = lines.length;
               setLines((current) => [...current, newLine()]);
             }}
-            onRemove={(index) => setLines((current) => current.filter((_, i) => i !== index))}
+            onRemove={(index) => {
+              if (Object.keys(fieldErrors).some(isLineError)) setDismissedResult(state);
+              setLines((current) => current.filter((_, i) => i !== index));
+            }}
           />
+          <InvoiceSummary preview={preview} currency={currency} />
         </CardContent>
       </Card>
 
@@ -210,5 +229,28 @@ function InvoiceForm({ clients, services, currency, today, onReset }: Props & { 
         </Button>
       </div>
     </form>
+  );
+}
+
+// Live subtotal, tax and total. No live region: announcing every keystroke
+// would flood screen readers, and the values are plain text on the page.
+function InvoiceSummary({ preview, currency }: { preview: InvoicePreview; currency: string }) {
+  const tooLarge = <span className="text-destructive">Too large</span>;
+  return (
+    <div className="grid gap-2 border-t pt-4 sm:ml-auto sm:w-72">
+      <dl className="grid grid-cols-[1fr_auto] gap-x-6 gap-y-1.5 text-sm">
+        <dt className="text-muted-foreground">Subtotal</dt>
+        <dd className="text-right tabular-nums">{formatMoney(preview.subtotal, currency)}</dd>
+        <dt className="text-muted-foreground">Tax</dt>
+        <dd className="text-right tabular-nums">{formatMoney(preview.taxTotal, currency)}</dd>
+        <dt className="text-base font-semibold">Total</dt>
+        <dd className="text-right text-base font-semibold tabular-nums">
+          {preview.totalTooLarge ? tooLarge : formatMoney(preview.total, currency)}
+        </dd>
+      </dl>
+      {preview.incompleteCount > 0 && (
+        <p className="text-sm text-muted-foreground">Incomplete lines aren&apos;t included yet.</p>
+      )}
+    </div>
   );
 }

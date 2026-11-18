@@ -2,7 +2,7 @@ import { z } from "zod";
 import { getBusinessProfile } from "@/lib/business-profile";
 import { listClients } from "@/lib/clients";
 import { isValidId } from "@/lib/form";
-import { INVOICE_FIELDS, MAX_LINES, type CreateInvoiceResult } from "@/lib/invoice-fields";
+import { INVOICE_FIELDS, MAX_LINES, isValidQuantity, type CreateInvoiceResult } from "@/lib/invoice-fields";
 import { calculateInvoice, type InvoiceAmounts } from "@/lib/invoice-math";
 import { DECIMAL_2DP, RATE_2DP, isRateInRange } from "@/lib/money";
 import { listServices } from "@/lib/services";
@@ -10,7 +10,6 @@ import { optionalText } from "@/lib/validation";
 
 export const INVALID_ERROR = "Please fix the highlighted fields.";
 const ITEMS_READ_ERROR = "Something went wrong reading the line items. Try again.";
-const QUANTITY = /^\d{1,8}(\.\d{1,2})?$/;
 
 // A real calendar date in YYYY-MM-DD form, compared as UTC midnight.
 const isCalendarDate = (value: string) => {
@@ -43,7 +42,7 @@ const lineSchema = z.object({
   quantity: z
     .string()
     .trim()
-    .refine((value) => QUANTITY.test(value) && /[1-9]/.test(value), "Enter a quantity greater than 0, up to 2 decimals"),
+    .refine(isValidQuantity, "Enter a quantity greater than 0, up to 2 decimals"),
   unitPrice: z.string().trim().regex(DECIMAL_2DP, "Enter an amount like 150 or 150.50"),
   taxRate: z
     .string()

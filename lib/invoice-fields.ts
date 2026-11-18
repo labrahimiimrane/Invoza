@@ -7,6 +7,10 @@ export const LINE_FIELDS = ["serviceId", "description", "quantity", "unitPrice",
 export type LineField = (typeof LINE_FIELDS)[number];
 export const MAX_LINES = 100;
 
+// Quantity: up to 8 integer digits and 2 decimals (fits Decimal(10, 2)), and above 0.
+export const QUANTITY = /^\d{1,8}(\.\d{1,2})?$/;
+export const isValidQuantity = (value: string) => QUANTITY.test(value) && /[1-9]/.test(value);
+
 // `key` is a client-only React key; the server ignores it.
 export type InvoiceLineInput = { key: string } & Record<LineField, string>;
 
