@@ -26,11 +26,18 @@ export type InvoiceDocumentData = {
   billTo: { name: string; companyName: string | null; email: string | null; billingAddress: string | null } | null;
   lines: InvoiceDocumentLine[];
   subtotal: string;
+  // Shown between Subtotal and Tax when the amount is above zero.
+  discount: { label: string; amount: string } | null;
   taxTotal: string;
   total: string;
   totalTooLarge?: boolean;
   notes: string | null;
 };
+
+// "Discount" for a fixed amount, "Discount (10%)" for a percentage.
+export function discountLabel(type: "FIXED" | "PERCENT", value: string): string {
+  return type === "PERCENT" ? `Discount (${formatPercent(value)})` : "Discount";
+}
 
 const Muted = ({ children }: { children: ReactNode }) => <span className="text-muted-foreground">{children}</span>;
 
@@ -135,6 +142,12 @@ export function InvoiceDocument({ data }: { data: InvoiceDocumentData }) {
       <dl className="ml-auto grid w-full max-w-72 grid-cols-[1fr_auto] gap-x-6 gap-y-1.5 border-t pt-4 print:break-inside-avoid">
         <dt className="text-muted-foreground">Subtotal</dt>
         <dd className="text-right tabular-nums">{money(data.subtotal)}</dd>
+        {data.discount && data.discount.amount !== "0.00" && (
+          <>
+            <dt className="text-muted-foreground">{data.discount.label}</dt>
+            <dd className="text-right tabular-nums">−{money(data.discount.amount)}</dd>
+          </>
+        )}
         <dt className="text-muted-foreground">Tax</dt>
         <dd className="text-right tabular-nums">{money(data.taxTotal)}</dd>
         <dt className="text-base font-semibold">Total</dt>

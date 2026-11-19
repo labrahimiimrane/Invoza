@@ -26,8 +26,8 @@ export function formatMoney(amount: string, currency: string | null): string {
   return format.format(amount as Intl.StringNumericLiteral);
 }
 
-// "20.00" -> "20%", "5.50" -> "5.5%", "0.00" -> "0%".
+// "20.00" -> "20%", "5.50" -> "5.5%", "0.00" -> "0%", "010" -> "10%".
 export function formatPercent(rate: string): string {
   const trimmed = rate.includes(".") ? rate.replace(/\.?0+$/, "") : rate;
-  return `${trimmed}%`;
+  return `${trimmed.replace(/^0+(?=\d)/, "")}%`;
 }

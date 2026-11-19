@@ -1,11 +1,17 @@
 import { cache } from "react";
 import { z } from "zod";
-import { Prisma, type InvoiceStatus } from "@/app/generated/prisma/client";
+import { Prisma, type DiscountType, type InvoiceStatus } from "@/app/generated/prisma/client";
 import { getBusinessProfile } from "@/lib/business-profile";
 import { listClients } from "@/lib/clients";
 import { isValidId } from "@/lib/form";
 import { INVOICE_FIELDS, MAX_LINES, isValidQuantity, type InvoiceFailure } from "@/lib/invoice-fields";
-import { calculateInvoice, type InvoiceAmounts } from "@/lib/invoice-math";
+import {
+  DISCOUNT_TOO_LARGE_ERROR,
+  calculateInvoice,
+  parseDiscount,
+  type DiscountInput,
+  type InvoiceAmounts,
+} from "@/lib/invoice-math";
 import { DECIMAL_2DP, RATE_2DP, isRateInRange } from "@/lib/money";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth-session";
@@ -65,6 +71,7 @@ export type ParsedInvoice = {
   issueDate: Date;
   dueDate: Date;
   notes: string | null;
+  discount: DiscountInput | null;
   items: z.output<typeof lineSchema>[];
   amounts: InvoiceAmounts;
 };
@@ -107,11 +114,18 @@ export function parseInvoiceForm(
     collect(items.error.issues, ["items"], fieldErrors);
   }
 
-  if (!header.success || !items.success) {
+  const discount = parseDiscount(read("discountType"), read("discountValue"));
+  if (!discount.ok) fieldErrors.discountValue = discount.error;
+
+  if (!header.success || !items.success || !discount.ok) {
     return { ok: false, result: { success: false, error: INVALID_ERROR, fieldErrors } };
   }
 
-  const amounts = calculateInvoice(items.data);
+  const amounts = calculateInvoice(items.data, discount.discount);
+  if (amounts.discountTooLarge) {
+    fieldErrors.discountValue = DISCOUNT_TOO_LARGE_ERROR;
+    return { ok: false, result: { success: false, error: INVALID_ERROR, fieldErrors } };
+  }
   if (amounts.oversizedLines.length > 0) {
     for (const index of amounts.oversizedLines) fieldErrors[`items.${index}.unitPrice`] = "This line total is too large";
     return { ok: false, result: { success: false, error: INVALID_ERROR, fieldErrors } };
@@ -127,6 +141,7 @@ export function parseInvoiceForm(
       issueDate: toDate(header.data.issueDate),
       dueDate: toDate(header.data.dueDate),
       notes: header.data.notes,
+      discount: discount.discount,
       items: items.data,
       amounts,
     },
@@ -165,6 +180,7 @@ export type InvoiceItemDTO = {
   unitPrice: string;
   taxRate: string;
   lineTotal: string;
+  discountAllocation: string;
 };
 
 export type InvoiceDetail = InvoiceListItem & {
@@ -173,6 +189,9 @@ export type InvoiceDetail = InvoiceListItem & {
   clientBillingAddress: string | null;
   notes: string | null;
   subtotal: string;
+  discountType: DiscountType | null;
+  discountValue: string | null;
+  discountTotal: string;
   taxTotal: string;
   items: InvoiceItemDTO[];
 };
@@ -278,6 +297,9 @@ export const getInvoice = cache(async (id: string): Promise<InvoiceDetail | null
       clientBillingAddress: true,
       notes: true,
       subtotal: true,
+      discountType: true,
+      discountValue: true,
+      discountTotal: true,
       taxTotal: true,
       items: {
         orderBy: { position: "asc" },
@@ -289,6 +311,7 @@ export const getInvoice = cache(async (id: string): Promise<InvoiceDetail | null
           unitPrice: true,
           taxRate: true,
           lineTotal: true,
+          discountAllocation: true,
         },
       },
     },
@@ -299,6 +322,8 @@ export const getInvoice = cache(async (id: string): Promise<InvoiceDetail | null
     issueDate: toDateString(row.issueDate),
     dueDate: toDateString(row.dueDate),
     subtotal: row.subtotal.toFixed(2),
+    discountValue: row.discountValue?.toFixed(2) ?? null,
+    discountTotal: row.discountTotal.toFixed(2),
     taxTotal: row.taxTotal.toFixed(2),
     total: row.total.toFixed(2),
     items: row.items.map((item) => ({
@@ -307,6 +332,7 @@ export const getInvoice = cache(async (id: string): Promise<InvoiceDetail | null
       unitPrice: item.unitPrice.toFixed(2),
       taxRate: item.taxRate.toFixed(2),
       lineTotal: item.lineTotal.toFixed(2),
+      discountAllocation: item.discountAllocation.toFixed(2),
     })),
   };
 });

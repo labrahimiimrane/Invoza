@@ -23,4 +23,12 @@ describe("formatPercent", () => {
     expect(formatPercent("5.50")).toBe("5.5%");
     expect(formatPercent("0.00")).toBe("0%");
   });
+
+  it("drops leading zeros (F-23)", () => {
+    expect(formatPercent("010")).toBe("10%");
+    expect(formatPercent("007.50")).toBe("7.5%");
+    expect(formatPercent("0.5")).toBe("0.5%");
+    expect(formatPercent("0")).toBe("0%");
+    expect(formatPercent("000")).toBe("0%");
+  });
 });

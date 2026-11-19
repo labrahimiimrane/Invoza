@@ -6,10 +6,12 @@ import { CheckCircle2Icon } from "lucide-react";
 import { createInvoice } from "@/app/(app)/invoices/actions";
 import type { ClientDTO } from "@/lib/clients";
 import {
+  DISCOUNT_FIELDS,
   INVOICE_FIELDS,
   LINE_FIELDS,
   MAX_LINES,
   type CreateInvoiceResult,
+  type DiscountField,
   type InvoiceField,
   type InvoiceLineInput,
   type LineField,
@@ -17,7 +19,7 @@ import {
 import { previewInvoice, type InvoicePreview } from "@/lib/invoice-math";
 import { formatMoney } from "@/lib/money";
 import type { ServiceDTO } from "@/lib/services";
-import { InvoiceDocument, type InvoiceDocumentData } from "@/components/invoices/invoice-document";
+import { InvoiceDocument, discountLabel, type InvoiceDocumentData } from "@/components/invoices/invoice-document";
 import { LineItems, SELECT_CLASS } from "@/components/invoices/line-items";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -44,6 +46,7 @@ type FormProps = SharedProps & {
   action: InvoiceAction;
   initialHeader: Record<InvoiceField, string>;
   initialLines: Record<LineField, string>[];
+  initialDiscount: Record<DiscountField, string>;
   submitLabel: string;
   cancelHref?: string;
   onReset?: () => void;
@@ -63,6 +66,7 @@ export function NewInvoice({ today, ...props }: SharedProps & { today: string })
       action={createInvoice}
       initialHeader={{ clientId: "", issueDate: today, dueDate: "", notes: "" }}
       initialLines={[blankLine(props.defaultTaxRate)]}
+      initialDiscount={NO_DISCOUNT}
       submitLabel="Create invoice"
       onReset={() => setFormKey((key) => key + 1)}
     />
@@ -75,14 +79,19 @@ export function EditInvoice(
     action: InvoiceAction;
     header: Record<InvoiceField, string>;
     lines: Record<LineField, string>[];
+    discount: Record<DiscountField, string>;
     cancelHref: string;
     number: string;
     savedClient: SavedClient;
   },
 ) {
-  const { header, lines, ...rest } = props;
-  return <InvoiceForm {...rest} initialHeader={header} initialLines={lines} submitLabel="Save changes" />;
+  const { header, lines, discount, ...rest } = props;
+  return (
+    <InvoiceForm {...rest} initialHeader={header} initialLines={lines} initialDiscount={discount} submitLabel="Save changes" />
+  );
 }
+
+const NO_DISCOUNT: Record<DiscountField, string> = { discountType: "", discountValue: "" };
 
 const EMPTY_LINE: Record<LineField, string> = {
   serviceId: "",
@@ -110,6 +119,7 @@ const errorTargets = (lineCount: number) => [
   ...Array.from({ length: lineCount }, (_, index) =>
     LINE_FIELDS.map((field) => ({ key: `items.${index}.${field}`, id: `items-${index}-${field}` })),
   ).flat(),
+  { key: "discountValue", id: "discountValue" },
 ];
 
 function InvoiceForm({
@@ -119,6 +129,7 @@ function InvoiceForm({
   action,
   initialHeader,
   initialLines,
+  initialDiscount,
   submitLabel,
   cancelHref,
   onReset,
@@ -130,6 +141,7 @@ function InvoiceForm({
   const [state, formAction, pending] = useActionState<CreateInvoiceResult | null, FormData>(action, null);
   const [header, setHeader] = useState<Record<InvoiceField, string>>(initialHeader);
   const [lines, setLines] = useState<InvoiceLineInput[]>(() => initialLines.map((line) => newLine(line)));
+  const [discount, setDiscount] = useState<Record<DiscountField, string>>(initialDiscount);
   // F-04: line errors are keyed by row index, so once a row is removed the last
   // result's line errors may point at the wrong rows. Remember which result was
   // dismissed: its line errors stay hidden, including while the next save is
@@ -146,7 +158,7 @@ function InvoiceForm({
     ? Object.fromEntries(Object.entries(fieldErrors).filter(([key]) => !isLineError(key)))
     : fieldErrors;
   // Same function the server uses to store totals, so these always match on save.
-  const preview = previewInvoice(lines);
+  const preview = previewInvoice(lines, discount);
 
   useEffect(() => {
     if (!failed) return;
@@ -227,6 +239,10 @@ function InvoiceForm({
       };
     }),
     subtotal: preview.subtotal,
+    discount:
+      discount.discountType === "FIXED" || discount.discountType === "PERCENT"
+        ? { label: discountLabel(discount.discountType, discount.discountValue.trim()), amount: preview.discountTotal }
+        : null,
     taxTotal: preview.taxTotal,
     total: preview.total,
     totalTooLarge: preview.totalTooLarge,
@@ -238,6 +254,7 @@ function InvoiceForm({
     event.preventDefault();
     const formData = new FormData();
     for (const field of INVOICE_FIELDS) formData.set(field, header[field]);
+    for (const field of DISCOUNT_FIELDS) formData.set(field, discount[field]);
     formData.set("items", JSON.stringify(lines));
     startTransition(() => formAction(formData));
   };
@@ -340,7 +357,13 @@ function InvoiceForm({
                   setLines((current) => current.filter((_, i) => i !== index));
                 }}
               />
-              <InvoiceSummary preview={preview} currency={currency} />
+              <DiscountFields
+                discount={discount}
+                currency={currency}
+                error={fieldErrors.discountValue}
+                onChange={(patch) => setDiscount((current) => ({ ...current, ...patch }))}
+              />
+              <InvoiceSummary preview={preview} discount={discount} currency={currency} />
             </CardContent>
           </Card>
         </fieldset>
@@ -364,15 +387,84 @@ function InvoiceForm({
   );
 }
 
-// Live subtotal, tax and total. No live region: announcing every keystroke
+type DiscountFieldsProps = {
+  discount: Record<DiscountField, string>;
+  currency: string;
+  error?: string;
+  onChange: (patch: Partial<Record<DiscountField, string>>) => void;
+};
+
+// One optional invoice discount. Choosing None clears the value.
+function DiscountFields({ discount, currency, error, onChange }: DiscountFieldsProps) {
+  const hasType = discount.discountType !== "";
+  return (
+    <div className="grid items-start gap-5 sm:max-w-md sm:grid-cols-2">
+      <div className="grid gap-2">
+        <Label htmlFor="discountType">Discount</Label>
+        <select
+          id="discountType"
+          value={discount.discountType}
+          onChange={(event) =>
+            onChange(event.target.value === "" ? { discountType: "", discountValue: "" } : { discountType: event.target.value })
+          }
+          className={SELECT_CLASS}
+        >
+          <option value="">None</option>
+          <option value="FIXED">Fixed amount</option>
+          <option value="PERCENT">Percentage</option>
+        </select>
+      </div>
+      {hasType && (
+        <div className="grid gap-2">
+          <Label htmlFor="discountValue">
+            {discount.discountType === "PERCENT" ? "Discount (%)" : `Discount (${currency})`}
+          </Label>
+          <Input
+            id="discountValue"
+            inputMode="decimal"
+            value={discount.discountValue}
+            onChange={(event) => onChange({ discountValue: event.target.value })}
+            {...(error ? { "aria-invalid": true, "aria-describedby": "discountValue-error" } : {})}
+          />
+          {error && (
+            <p id="discountValue-error" className="text-sm text-destructive">
+              {error}
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Live subtotal, discount, tax and total. No live region: announcing every keystroke
 // would flood screen readers, and the values are plain text on the page.
-function InvoiceSummary({ preview, currency }: { preview: InvoicePreview; currency: string }) {
+function InvoiceSummary({
+  preview,
+  discount,
+  currency,
+}: {
+  preview: InvoicePreview;
+  discount: Record<DiscountField, string>;
+  currency: string;
+}) {
   const tooLarge = <span className="text-destructive">Too large</span>;
+  const applied = preview.discountTotal !== "0.00" && (discount.discountType === "FIXED" || discount.discountType === "PERCENT");
+  // Explain a discount that is chosen and typed but left out of the totals.
+  const notApplied = discount.discountType !== "" && discount.discountValue.trim() !== "" ? preview.discountNotApplied : null;
   return (
     <div className="grid gap-2 border-t pt-4 sm:ml-auto sm:w-72">
       <dl className="grid grid-cols-[1fr_auto] gap-x-6 gap-y-1.5 text-sm">
         <dt className="text-muted-foreground">Subtotal</dt>
         <dd className="text-right tabular-nums">{formatMoney(preview.subtotal, currency)}</dd>
+        {applied && (
+          <>
+            <dt className="text-muted-foreground">
+              {discountLabel(discount.discountType as "FIXED" | "PERCENT", discount.discountValue.trim())}
+            </dt>
+            <dd className="text-right tabular-nums">−{formatMoney(preview.discountTotal, currency)}</dd>
+          </>
+        )}
         <dt className="text-muted-foreground">Tax</dt>
         <dd className="text-right tabular-nums">{formatMoney(preview.taxTotal, currency)}</dd>
         <dt className="text-base font-semibold">Total</dt>
@@ -383,6 +475,7 @@ function InvoiceSummary({ preview, currency }: { preview: InvoicePreview; curren
       {preview.incompleteCount > 0 && (
         <p className="text-sm text-muted-foreground">Incomplete lines aren&apos;t included yet.</p>
       )}
+      {notApplied && <p className="text-sm text-muted-foreground">Discount not applied: {notApplied}</p>}
     </div>
   );
 }

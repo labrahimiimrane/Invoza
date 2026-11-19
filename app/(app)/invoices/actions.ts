@@ -61,15 +61,20 @@ async function itemRows(tx: Tx, userId: string, { items, amounts }: ParsedInvoic
     unitPrice: item.unitPrice,
     taxRate: item.taxRate,
     lineTotal: amounts.lines[position].lineTotal,
+    discountAllocation: amounts.lines[position].discountAllocation,
     position,
   }));
 }
 
-const headerData = ({ clientId, issueDate, dueDate, notes, amounts }: ParsedInvoice) => ({
+const headerData = ({ clientId, issueDate, dueDate, notes, discount, amounts }: ParsedInvoice) => ({
   clientId,
   issueDate,
   dueDate,
   notes,
+  // Saving with no discount clears any stored one.
+  discountType: discount?.type ?? null,
+  discountValue: discount?.value ?? null,
+  discountTotal: amounts.discountTotal,
   subtotal: amounts.subtotal,
   taxTotal: amounts.taxTotal,
   total: amounts.total,

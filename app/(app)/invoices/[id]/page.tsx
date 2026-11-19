@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { ArrowLeftIcon, PencilIcon } from "lucide-react";
 import { deleteInvoice, updateInvoiceStatus } from "@/app/(app)/invoices/actions";
 import { ConfirmDeleteButton } from "@/components/confirm-delete-button";
-import { InvoiceDocument } from "@/components/invoices/invoice-document";
+import { InvoiceDocument, discountLabel } from "@/components/invoices/invoice-document";
 import { PrintButton } from "@/components/invoices/print-button";
 import { InvoiceStatusForm } from "@/components/invoices/invoice-status-form";
 import { StatusBadge } from "@/components/invoices/status-badge";
@@ -84,6 +84,10 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
             },
             lines: invoice.items.map((item) => ({ key: item.id, ...item })),
             subtotal: invoice.subtotal,
+            discount:
+              invoice.discountType && invoice.discountValue
+                ? { label: discountLabel(invoice.discountType, invoice.discountValue), amount: invoice.discountTotal }
+                : null,
             taxTotal: invoice.taxTotal,
             total: invoice.total,
             notes: invoice.notes,
