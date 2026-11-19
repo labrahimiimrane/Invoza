@@ -29,3 +29,7 @@ export type InvoiceFailure = Extract<CreateInvoiceResult, { success: false }>;
 // Display a validated decimal quantity without trailing zeros: "2.00" -> "2", "1.50" -> "1.5".
 export const formatQuantity = (quantity: string) =>
   quantity.includes(".") ? quantity.replace(/\.?0+$/, "") : quantity;
+
+// Invoice numbers are the settings prefix plus the counter padded to 4 digits.
+// Client-safe so the Settings form can preview the next number.
+export const formatInvoiceNumber = (prefix: string, value: number) => `${prefix}${String(value).padStart(4, "0")}`;

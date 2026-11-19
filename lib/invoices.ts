@@ -8,6 +8,7 @@ import { INVOICE_FIELDS, MAX_LINES, isValidQuantity, type InvoiceFailure } from 
 import { calculateInvoice, type InvoiceAmounts } from "@/lib/invoice-math";
 import { DECIMAL_2DP, RATE_2DP, isRateInRange } from "@/lib/money";
 import { prisma } from "@/lib/prisma";
+import { getInvoiceSettings } from "@/lib/invoice-settings";
 import { listServices } from "@/lib/services";
 import { optionalText } from "@/lib/validation";
 
@@ -132,8 +133,13 @@ export function parseInvoiceForm(
 }
 
 export async function getInvoiceFormData() {
-  const [profile, clients, services] = await Promise.all([getBusinessProfile(), listClients(), listServices()]);
-  return { profile, clients, services };
+  const [profile, clients, services, settings] = await Promise.all([
+    getBusinessProfile(),
+    listClients(),
+    listServices(),
+    getInvoiceSettings(),
+  ]);
+  return { profile, clients, services, defaultTaxRate: settings.defaultTaxRate };
 }
 
 // Decimals cross the server/client boundary as fixed 2-decimal strings and

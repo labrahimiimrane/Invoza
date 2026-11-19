@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 import { BusinessProfileForm } from "@/components/settings/business-profile-form";
+import { InvoiceSettingsForm } from "@/components/settings/invoice-settings-form";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { getBusinessProfile, getCurrencyOptions } from "@/lib/business-profile";
+import { getInvoiceSettings } from "@/lib/invoice-settings";
 
 export const metadata: Metadata = { title: "Settings - Invoza" };
 
 export default async function SettingsPage() {
-  const profile = await getBusinessProfile();
+  const [profile, invoiceSettings] = await Promise.all([getBusinessProfile(), getInvoiceSettings()]);
 
   return (
     <div className="mx-auto w-full max-w-3xl px-4 py-8 md:px-8">
@@ -23,6 +25,15 @@ export default async function SettingsPage() {
         </CardHeader>
         <CardContent>
           <BusinessProfileForm profile={profile} currencies={getCurrencyOptions()} />
+        </CardContent>
+      </Card>
+      <Card className="mt-6">
+        <CardHeader>
+          <CardTitle>Invoice settings</CardTitle>
+          <CardDescription>Numbering and the starting tax rate for new invoice lines.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <InvoiceSettingsForm settings={invoiceSettings} />
         </CardContent>
       </Card>
     </div>

@@ -33,6 +33,8 @@ type SharedProps = {
   currency: string;
   // Current business details for the preview's "From" section.
   profile: InvoiceDocumentData["from"];
+  // Starting tax rate for new custom lines (Settings); null means 0.
+  defaultTaxRate: string | null;
 };
 
 // On edit, saving keeps the stored client details while the client is unchanged.
@@ -60,7 +62,7 @@ export function NewInvoice({ today, ...props }: SharedProps & { today: string })
       {...props}
       action={createInvoice}
       initialHeader={{ clientId: "", issueDate: today, dueDate: "", notes: "" }}
-      initialLines={[EMPTY_LINE]}
+      initialLines={[blankLine(props.defaultTaxRate)]}
       submitLabel="Create invoice"
       onReset={() => setFormKey((key) => key + 1)}
     />
@@ -90,6 +92,11 @@ const EMPTY_LINE: Record<LineField, string> = {
   taxRate: "0",
 };
 
+const blankLine = (defaultTaxRate: string | null): Record<LineField, string> => ({
+  ...EMPTY_LINE,
+  taxRate: defaultTaxRate ?? EMPTY_LINE.taxRate,
+});
+
 let nextLineKey = 0;
 const newLine = (values: Record<LineField, string> = EMPTY_LINE): InvoiceLineInput => ({
   key: `line-${nextLineKey++}`,
@@ -118,6 +125,7 @@ function InvoiceForm({
   number,
   savedClient,
   profile,
+  defaultTaxRate,
 }: FormProps) {
   const [state, formAction, pending] = useActionState<CreateInvoiceResult | null, FormData>(action, null);
   const [header, setHeader] = useState<Record<InvoiceField, string>>(initialHeader);
@@ -316,7 +324,7 @@ function InvoiceForm({
               onAdd={() => {
                 if (lines.length >= MAX_LINES) return;
                 focusLine.current = lines.length;
-                setLines((current) => [...current, newLine()]);
+                setLines((current) => [...current, newLine(blankLine(defaultTaxRate))]);
               }}
               onRemove={(index) => {
                 if (Object.keys(fieldErrors).some(isLineError)) setDismissedResult(state);

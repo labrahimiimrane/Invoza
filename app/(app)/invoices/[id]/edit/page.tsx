@@ -5,6 +5,7 @@ import { EditInvoice } from "@/components/invoices/invoice-form";
 import { getBusinessProfile } from "@/lib/business-profile";
 import { listClients } from "@/lib/clients";
 import { getInvoice } from "@/lib/invoices";
+import { getInvoiceSettings } from "@/lib/invoice-settings";
 import { listServices } from "@/lib/services";
 
 export async function generateMetadata({ params }: PageProps<"/invoices/[id]/edit">): Promise<Metadata> {
@@ -14,11 +15,12 @@ export async function generateMetadata({ params }: PageProps<"/invoices/[id]/edi
 
 export default async function EditInvoicePage({ params }: PageProps<"/invoices/[id]/edit">) {
   const { id } = await params;
-  const [invoice, clients, services, profile] = await Promise.all([
+  const [invoice, clients, services, profile, settings] = await Promise.all([
     getInvoice(id),
     listClients(),
     listServices(),
     getBusinessProfile(),
+    getInvoiceSettings(),
   ]);
   if (!invoice) notFound();
 
@@ -34,6 +36,7 @@ export default async function EditInvoicePage({ params }: PageProps<"/invoices/[
         services={services}
         currency={invoice.currency}
         profile={profile}
+        defaultTaxRate={settings.defaultTaxRate}
         number={invoice.number}
         savedClient={{
           clientId: invoice.clientId,

@@ -3,15 +3,16 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { BUSINESS_PROFILE_ID } from "@/lib/business-profile";
+import { Prisma } from "@/app/generated/prisma/client";
 import { isValidId } from "@/lib/form";
-import type { CreateInvoiceResult, InvoiceFailure } from "@/lib/invoice-fields";
+import { formatInvoiceNumber, type CreateInvoiceResult, type InvoiceFailure } from "@/lib/invoice-fields";
+import { INVOICE_SETTINGS_ID } from "@/lib/invoice-settings";
 import { isStoredStatus, type UpdateStatusResult } from "@/lib/invoice-status";
 import { INVALID_ERROR, parseInvoiceForm, type ParsedInvoice } from "@/lib/invoices";
 import { prisma } from "@/lib/prisma";
 
 type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
 
-const INVOICE_SETTINGS_ID = "default";
 const NO_PROFILE_ERROR = "Add your business profile in Settings before creating invoices.";
 const SAVE_ERROR = "Couldn't save the invoice. Try again.";
 const GONE_ERROR = "This invoice no longer exists.";
@@ -22,8 +23,6 @@ class InvoiceInputError extends Error {
     super(result.error);
   }
 }
-
-const formatNumber = (prefix: string, value: number) => `${prefix}${String(value).padStart(4, "0")}`;
 
 // Copies the client's details onto the invoice so later client edits don't change it.
 async function snapshotClient(tx: Tx, clientId: string) {
@@ -101,16 +100,23 @@ export async function createInvoice(
         select: { numberPrefix: true, nextNumber: true },
       });
 
-      return tx.invoice.create({
-        data: {
-          ...headerData(parsed.data),
-          ...client,
-          number: formatNumber(settings.numberPrefix, settings.nextNumber - 1),
-          currency: profile.currency,
-          items: { create: items },
-        },
-        select: { id: true, number: true, clientName: true, total: true, currency: true },
-      });
+      const number = formatInvoiceNumber(settings.numberPrefix, settings.nextNumber - 1);
+      try {
+        return await tx.invoice.create({
+          data: { ...headerData(parsed.data), ...client, number, currency: profile.currency, items: { create: items } },
+          select: { id: true, number: true, clientName: true, total: true, currency: true },
+        });
+      } catch (error) {
+        // Settings guards against reused numbers, but a clash can still happen (for
+        // example a race); throwing rolls back the counter increment too.
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+          throw new InvoiceInputError({
+            success: false,
+            error: `Invoice number ${number} is already taken. Change the next number in Settings.`,
+          });
+        }
+        throw error;
+      }
     });
 
     revalidatePath("/invoices");

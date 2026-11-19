@@ -95,8 +95,10 @@ model InvoiceItem {
 
 // Singleton for the MVP; the migration inserts id = "default".
 model InvoiceSettings {
-  id           String   @id @default("default")
-  numberPrefix String   @default("INV-")
-  nextNumber   Int      @default(1)
-  updatedAt    DateTime @updatedAt
+  id             String   @id @default("default")
+  numberPrefix   String   @default("INV-")
+  nextNumber     Int      @default(1)
+  // Starting tax rate (percent) for new custom invoice lines; null means 0.
+  defaultTaxRate Decimal? @db.Decimal(5, 2)
+  updatedAt      DateTime @updatedAt
 }

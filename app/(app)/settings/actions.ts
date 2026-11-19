@@ -1,6 +1,17 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { formatInvoiceNumber } from "@/lib/invoice-fields";
+import {
+  INVOICE_SETTINGS_FIELDS,
+  INVOICE_SETTINGS_ID,
+  SETTINGS_SELECT,
+  highestUsedNumber,
+  invoiceSettingsSchema,
+  toInvoiceSettingsDTO,
+  type SaveInvoiceSettingsResult,
+} from "@/lib/invoice-settings";
+import { parseForm } from "@/lib/form";
 import { prisma } from "@/lib/prisma";
 import {
   BUSINESS_PROFILE_ID,
@@ -43,5 +54,50 @@ export async function saveBusinessProfile(
   } catch (error) {
     console.error("Failed to save business profile", error);
     return { success: false, error: "Couldn't save the profile. Try again.", values };
+  }
+}
+
+// Thrown inside the transaction to roll it back and report the numbering clash.
+class NumberingError extends Error {}
+
+export async function saveInvoiceSettings(
+  _prevState: SaveInvoiceSettingsResult | null,
+  formData: FormData,
+): Promise<SaveInvoiceSettingsResult> {
+  const parsed = parseForm(invoiceSettingsSchema, INVOICE_SETTINGS_FIELDS, formData);
+  if (!parsed.ok) {
+    return { success: false, error: "Please fix the highlighted fields.", fieldErrors: parsed.fieldErrors, values: parsed.values };
+  }
+  const { numberPrefix, nextNumber, defaultTaxRate } = parsed.data;
+
+  try {
+    const row = await prisma.$transaction(async (tx) => {
+      // The next number must not reuse one already issued with this prefix.
+      const max = await highestUsedNumber(numberPrefix, tx);
+      if (nextNumber <= max) {
+        throw new NumberingError(
+          `Must be greater than ${max}: ${formatInvoiceNumber(numberPrefix, max)} already exists.`,
+        );
+      }
+      return tx.invoiceSettings.update({
+        where: { id: INVOICE_SETTINGS_ID },
+        data: { numberPrefix, nextNumber, defaultTaxRate },
+        select: SETTINGS_SELECT,
+      });
+    });
+    revalidatePath("/settings");
+    revalidatePath("/invoices/new");
+    return { success: true, data: toInvoiceSettingsDTO(row) };
+  } catch (error) {
+    if (error instanceof NumberingError) {
+      return {
+        success: false,
+        error: "Please fix the highlighted fields.",
+        fieldErrors: { nextNumber: error.message },
+        values: parsed.values,
+      };
+    }
+    console.error("Failed to save invoice settings", error);
+    return { success: false, error: "Couldn't save the invoice settings. Try again.", values: parsed.values };
   }
 }
