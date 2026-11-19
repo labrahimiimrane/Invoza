@@ -17,26 +17,92 @@ printed to the dev server console.
 
 Every record belongs to a user. The migration
 `prisma/migrations/20261119124208_user_ownership` assigns all existing records
-to the only registered account, so it needs exactly one account to exist when
-there is existing data. Deploy a database that already holds data in this order:
+to the only registered account, so exactly one account must exist when it runs
+against a database that already holds data. This rollout creates that account
+without ever making the auth-only version public: you register from a local dev
+server connected to the production database, while the public site keeps
+running the old code, which has no registration page.
 
-1. Turn on Vercel Deployment Protection, so only you can reach the app while
-   registration is open and data is still shared.
-2. Deploy the user-authentication commit on its own (it adds the auth tables),
-   with `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL` (the https origin) set in
-   Vercel.
-3. Register the owner account in production. It must be the only account.
-4. Deploy the data-ownership commit. `prisma migrate deploy` assigns every
-   existing record to that account.
-5. Turn Deployment Protection off.
+Migrations are **not** run by `npm run build`. Apply them by hand, as below,
+before pushing code that needs them. If a Vercel build command also runs
+`prisma migrate deploy`, it finds nothing left to apply.
 
-If the migration stops with "Cannot assign existing Invoza data", nothing was
-changed: the check runs first and the migration is one transaction. Make sure
-exactly one account exists, then mark the failed attempt as rolled back and
-deploy again:
+Every command that touches production starts with
+`DATABASE_URL="$PROD_DATABASE_URL"`. A `DATABASE_URL` that is already set wins
+over the one in `.env`, for both the Prisma CLI and `next dev`. Without the
+prefix, a command runs against your dev database.
+
+1. **Before you start.**
+   - Set `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL` (the production https
+     origin) in Vercel.
+   - Copy the production database's **direct (non-pooler)** Neon connection
+     string, and keep it only in this terminal session. Never write it to
+     `.env`:
+
+     ```bash
+     export PROD_DATABASE_URL='postgresql://...'
+     ```
+
+2. **Apply only the auth migration.** Check out the user-authentication commit
+   on its own. Its migrations folder doesn't contain the ownership migration
+   yet.
+
+   ```bash
+   git switch --detach c2c856e
+   npx prisma generate --config prisma7.config.ts
+   DATABASE_URL="$PROD_DATABASE_URL" npx prisma migrate status --config prisma7.config.ts
+   ```
+
+   Confirm that the printed host is production and that
+   `20261119120539_auth` is the pending migration. Then apply it:
+
+   ```bash
+   DATABASE_URL="$PROD_DATABASE_URL" npx prisma migrate deploy --config prisma7.config.ts
+   ```
+
+3. **Register the owner locally.** Start the dev server, register at
+   http://localhost:3000/register, then stop the server.
+
+   ```bash
+   DATABASE_URL="$PROD_DATABASE_URL" npm run dev
+   ```
+
+4. **Check that you are the only account.** Open Prisma Studio and confirm
+   that the `user` table holds exactly one row, with your email:
+
+   ```bash
+   DATABASE_URL="$PROD_DATABASE_URL" npx prisma studio --config prisma7.config.ts
+   ```
+
+5. **Apply the ownership migration.** This assigns every existing record to
+   that account.
+
+   ```bash
+   git switch main
+   npx prisma generate --config prisma7.config.ts
+   DATABASE_URL="$PROD_DATABASE_URL" npx prisma migrate deploy --config prisma7.config.ts
+   ```
+
+6. **Push straight away.** The old public code can't create new records once
+   `userId` is required, so don't leave a gap after step 5:
+
+   ```bash
+   git push origin main
+   ```
+
+7. **Clean up.** Remove the connection string from your session:
+
+   ```bash
+   unset PROD_DATABASE_URL
+   ```
+
+If step 5 stops with "Cannot assign existing Invoza data", nothing was changed:
+the check runs first and the migration is one transaction. Make sure exactly
+one account exists, then mark the failed attempt as rolled back **on
+production** and rerun step 5:
 
 ```bash
-npx prisma migrate resolve --rolled-back 20261119124208_user_ownership --config prisma7.config.ts
+DATABASE_URL="$PROD_DATABASE_URL" npx prisma migrate resolve --rolled-back 20261119124208_user_ownership --config prisma7.config.ts
 ```
 
 First, run the development server:
