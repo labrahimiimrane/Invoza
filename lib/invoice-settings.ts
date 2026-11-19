@@ -1,6 +1,5 @@
 import { z } from "zod";
 import type { Prisma } from "@/app/generated/prisma/client";
-import { formatQuantity } from "@/lib/invoice-fields";
 import { RATE_2DP, isRateInRange } from "@/lib/money";
 import { prisma } from "@/lib/prisma";
 
@@ -46,9 +45,6 @@ export const invoiceSettingsSchema = z.object({
     .transform((value) => (value === "" ? null : value)),
 });
 
-// "20.00" -> "20", null stays null: the form shows the rate the way it was typed.
-const rateForForm = (rate: { toFixed(digits: number): string } | null) => (rate ? formatQuantity(rate.toFixed(2)) : null);
-
 export const SETTINGS_SELECT = { numberPrefix: true, nextNumber: true, defaultTaxRate: true } as const;
 
 export function toInvoiceSettingsDTO(row: {
@@ -56,7 +52,7 @@ export function toInvoiceSettingsDTO(row: {
   nextNumber: number;
   defaultTaxRate: { toFixed(digits: number): string } | null;
 }): InvoiceSettingsDTO {
-  return { numberPrefix: row.numberPrefix, nextNumber: row.nextNumber, defaultTaxRate: rateForForm(row.defaultTaxRate) };
+  return { numberPrefix: row.numberPrefix, nextNumber: row.nextNumber, defaultTaxRate: row.defaultTaxRate?.toFixed(2) ?? null };
 }
 
 export async function getInvoiceSettings(): Promise<InvoiceSettingsDTO> {

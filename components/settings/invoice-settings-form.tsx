@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useRef, useState } from "react";
 import { saveInvoiceSettings } from "@/app/(app)/settings/actions";
-import { formatInvoiceNumber } from "@/lib/invoice-fields";
+import { formatInvoiceNumber, formatQuantity } from "@/lib/invoice-fields";
 import type { InvoiceSettingsDTO, InvoiceSettingsField, SaveInvoiceSettingsResult } from "@/lib/invoice-settings";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -20,7 +20,8 @@ export function InvoiceSettingsForm({ settings }: { settings: InvoiceSettingsDTO
   const [values, setValues] = useState<Record<InvoiceSettingsField, string>>({
     numberPrefix: settings.numberPrefix,
     nextNumber: String(settings.nextNumber),
-    defaultTaxRate: settings.defaultTaxRate ?? "",
+    // The DTO holds "20.00"; the field shows it trimmed, the way it is usually typed ("20").
+    defaultTaxRate: settings.defaultTaxRate ? formatQuantity(settings.defaultTaxRate) : "",
   });
   const formRef = useRef<HTMLFormElement>(null);
 
