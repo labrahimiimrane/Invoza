@@ -10,6 +10,10 @@ import {
   INVOICE_FIELDS,
   LINE_FIELDS,
   MAX_LINES,
+  addDays,
+  isCalendarDate,
+  parsePaymentTerms,
+  paymentTermsLabel,
   type CreateInvoiceResult,
   type DiscountField,
   type InvoiceField,
@@ -64,7 +68,7 @@ export function NewInvoice({ today, ...props }: SharedProps & { today: string })
       key={formKey}
       {...props}
       action={createInvoice}
-      initialHeader={{ clientId: "", issueDate: today, dueDate: "", notes: "" }}
+      initialHeader={{ clientId: "", issueDate: today, paymentTerms: "", dueDate: "", notes: "", paymentInstructions: "" }}
       initialLines={[blankLine(props.defaultTaxRate)]}
       initialDiscount={NO_DISCOUNT}
       submitLabel="Create invoice"
@@ -89,6 +93,19 @@ export function EditInvoice(
   return (
     <InvoiceForm {...rest} initialHeader={header} initialLines={lines} initialDiscount={discount} submitLabel="Save changes" />
   );
+}
+
+// Valid payment terms lock the due date to issue date + days ("" until the issue
+// date is valid); otherwise it is null and the due date is typed by hand.
+function termsDays(header: Record<InvoiceField, string>): number | null {
+  const terms = parsePaymentTerms(header.paymentTerms);
+  return terms.ok ? terms.days : null;
+}
+
+function derivedDueDate(header: Record<InvoiceField, string>): string | null {
+  const days = termsDays(header);
+  if (days === null) return null;
+  return isCalendarDate(header.issueDate) ? addDays(header.issueDate, days) : "";
 }
 
 const NO_DISCOUNT: Record<DiscountField, string> = { discountType: "", discountValue: "" };
@@ -207,11 +224,15 @@ function InvoiceForm({
     );
   }
 
+  const lockedDueDate = derivedDueDate(header);
+  const dueDate = lockedDueDate ?? header.dueDate;
+  const days = termsDays(header);
   const selectedClient = clients.find((client) => client.id === header.clientId);
   const previewData: InvoiceDocumentData = {
     number: number ?? null,
     issueDate: header.issueDate || null,
-    dueDate: header.dueDate || null,
+    dueDate: dueDate || null,
+    paymentTerms: days === null ? null : paymentTermsLabel(days),
     currency,
     from: profile,
     billTo:
@@ -247,6 +268,7 @@ function InvoiceForm({
     total: preview.total,
     totalTooLarge: preview.totalTooLarge,
     notes: header.notes.trim() || null,
+    paymentInstructions: header.paymentInstructions.trim() || null,
   };
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
@@ -254,12 +276,17 @@ function InvoiceForm({
     event.preventDefault();
     const formData = new FormData();
     for (const field of INVOICE_FIELDS) formData.set(field, header[field]);
+    // The server derives the same date from the terms; send what the form shows.
+    formData.set("dueDate", dueDate);
     for (const field of DISCOUNT_FIELDS) formData.set(field, discount[field]);
     formData.set("items", JSON.stringify(lines));
     startTransition(() => formAction(formData));
   };
 
   const setField = (field: InvoiceField, value: string) => setHeader((current) => ({ ...current, [field]: value }));
+  // Clearing or breaking the terms unlocks the due date at the value it last showed.
+  const setTerms = (value: string) =>
+    setHeader((current) => ({ ...current, paymentTerms: value, dueDate: derivedDueDate(current) ?? current.dueDate }));
 
   const a11y = (field: InvoiceField) =>
     fieldErrors[field] ? { "aria-invalid": true, "aria-describedby": `${field}-error` } : {};
@@ -309,15 +336,38 @@ function InvoiceForm({
                 {message("clientId")}
               </div>
 
-              <div className="grid items-start gap-5 sm:grid-cols-2 sm:max-w-md">
+              <div className="grid items-start gap-5 sm:max-w-2xl sm:grid-cols-3">
                 <div className="grid gap-2">
                   <Label htmlFor="issueDate">Issue date</Label>
                   <Input id="issueDate" type="date" value={header.issueDate} onChange={(event) => setField("issueDate", event.target.value)} {...a11y("issueDate")} />
                   {message("issueDate")}
                 </div>
                 <div className="grid gap-2">
+                  <Label htmlFor="paymentTerms">
+                    Payment terms (days) <span className="font-normal text-muted-foreground">(optional)</span>
+                  </Label>
+                  <Input id="paymentTerms" inputMode="numeric" value={header.paymentTerms} onChange={(event) => setTerms(event.target.value)} {...a11y("paymentTerms")} />
+                  {message("paymentTerms")}
+                </div>
+                <div className="grid gap-2">
                   <Label htmlFor="dueDate">Due date</Label>
-                  <Input id="dueDate" type="date" value={header.dueDate} onChange={(event) => setField("dueDate", event.target.value)} {...a11y("dueDate")} />
+                  <Input
+                    id="dueDate"
+                    type="date"
+                    value={dueDate}
+                    readOnly={lockedDueDate !== null}
+                    onChange={(event) => setField("dueDate", event.target.value)}
+                    {...a11y("dueDate")}
+                    aria-describedby={
+                      [lockedDueDate !== null && "dueDate-hint", fieldErrors.dueDate && "dueDate-error"].filter(Boolean).join(" ") ||
+                      undefined
+                    }
+                  />
+                  {lockedDueDate !== null && (
+                    <p id="dueDate-hint" className="text-sm text-muted-foreground">
+                      Set by payment terms
+                    </p>
+                  )}
                   {message("dueDate")}
                 </div>
               </div>
@@ -328,6 +378,20 @@ function InvoiceForm({
                 </Label>
                 <Textarea id="notes" rows={3} value={header.notes} onChange={(event) => setField("notes", event.target.value)} {...a11y("notes")} />
                 {message("notes")}
+              </div>
+
+              <div className="grid gap-2">
+                <Label htmlFor="paymentInstructions">
+                  Payment instructions <span className="font-normal text-muted-foreground">(optional)</span>
+                </Label>
+                <Textarea
+                  id="paymentInstructions"
+                  rows={3}
+                  value={header.paymentInstructions}
+                  onChange={(event) => setField("paymentInstructions", event.target.value)}
+                  {...a11y("paymentInstructions")}
+                />
+                {message("paymentInstructions")}
               </div>
             </CardContent>
           </Card>

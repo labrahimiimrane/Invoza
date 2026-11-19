@@ -51,8 +51,10 @@ export default async function EditInvoicePage({ params }: PageProps<"/invoices/[
         header={{
           clientId: invoice.clientId,
           issueDate: invoice.issueDate,
+          paymentTerms: invoice.paymentTermsDays === null ? "" : String(invoice.paymentTermsDays),
           dueDate: invoice.dueDate,
           notes: invoice.notes ?? "",
+          paymentInstructions: invoice.paymentInstructions ?? "",
         }}
         discount={{ discountType: invoice.discountType ?? "", discountValue: invoice.discountValue ?? "" }}
         lines={invoice.items.map((item) => ({

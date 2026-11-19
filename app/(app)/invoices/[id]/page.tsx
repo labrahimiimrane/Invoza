@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { getBusinessProfile } from "@/lib/business-profile";
 import { displayStatus, todayUTC } from "@/lib/invoice-status";
+import { paymentTermsLabel } from "@/lib/invoice-fields";
 import { getInvoice } from "@/lib/invoices";
 import { formatDate } from "@/lib/utils";
 
@@ -74,6 +75,7 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
             number: invoice.number,
             issueDate: invoice.issueDate,
             dueDate: invoice.dueDate,
+            paymentTerms: invoice.paymentTermsDays === null ? null : paymentTermsLabel(invoice.paymentTermsDays),
             currency: invoice.currency,
             from: profile,
             billTo: {
@@ -91,6 +93,7 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
             taxTotal: invoice.taxTotal,
             total: invoice.total,
             notes: invoice.notes,
+            paymentInstructions: invoice.paymentInstructions,
           }}
         />
       </div>

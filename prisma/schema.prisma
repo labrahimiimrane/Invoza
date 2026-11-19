@@ -84,6 +84,9 @@ model Invoice {
   status               InvoiceStatus @default(DRAFT)
   currency             String        @db.Char(3)
   notes                String?
+  // Null means no terms (due date set by hand); otherwise dueDate = issueDate + days.
+  paymentTermsDays     Int?
+  paymentInstructions  String?
   // Null means no discount. discountValue is an amount (FIXED) or a percentage (PERCENT).
   discountType         DiscountType?
   discountValue        Decimal?      @db.Decimal(12, 2)

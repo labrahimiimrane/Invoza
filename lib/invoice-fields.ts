@@ -1,7 +1,8 @@
 // Client-safe invoice form constants and types. Keep this free of server imports:
 // the invoice form (a client component) imports it.
 
-export const INVOICE_FIELDS = ["clientId", "issueDate", "dueDate", "notes"] as const;
+// In on-screen order, which the form uses to focus the first invalid field.
+export const INVOICE_FIELDS = ["clientId", "issueDate", "paymentTerms", "dueDate", "notes", "paymentInstructions"] as const;
 export type InvoiceField = (typeof INVOICE_FIELDS)[number];
 export const LINE_FIELDS = ["serviceId", "description", "quantity", "unitPrice", "taxRate"] as const;
 export type LineField = (typeof LINE_FIELDS)[number];
@@ -22,7 +23,7 @@ export type CreateInvoiceResult =
   | {
       success: false;
       error: string;
-      // Keys: "clientId", "issueDate", "dueDate", "notes", "discountValue", "items", "items.<index>.<field>".
+      // Keys: the INVOICE_FIELDS, "discountValue", "items", "items.<index>.<field>".
       fieldErrors?: Record<string, string>;
     };
 
@@ -36,3 +37,33 @@ export const formatQuantity = (quantity: string) =>
 // Invoice numbers are the settings prefix plus the counter padded to 4 digits.
 // Client-safe so the Settings form can preview the next number.
 export const formatInvoiceNumber = (prefix: string, value: number) => `${prefix}${String(value).padStart(4, "0")}`;
+
+// Payment terms: a whole number of days from 0 to 365; blank means no terms, so the
+// due date is set by hand.
+export const PAYMENT_TERMS_ERROR = "Enter a whole number of days from 0 to 365";
+export const MAX_PAYMENT_TERMS_DAYS = 365;
+
+export function parsePaymentTerms(value: string): { ok: true; days: number | null } | { ok: false; error: string } {
+  const trimmed = value.trim();
+  if (trimmed === "") return { ok: true, days: null };
+  if (!/^\d{1,3}$/.test(trimmed)) return { ok: false, error: PAYMENT_TERMS_ERROR };
+  const days = Number(trimmed);
+  return days <= MAX_PAYMENT_TERMS_DAYS ? { ok: true, days } : { ok: false, error: PAYMENT_TERMS_ERROR };
+}
+
+// A real calendar date in YYYY-MM-DD form, compared as UTC midnight.
+export const isCalendarDate = (value: string) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+};
+
+export const DUE_DATE_TOO_LATE_ERROR = "These terms put the due date past the year 9999";
+
+// Adds days to a YYYY-MM-DD calendar date at UTC midnight (no DST shifts).
+export function addDays(isoDate: string, days: number): string {
+  const date = new Date(`${isoDate}T00:00:00Z`);
+  return new Date(date.getTime() + days * 86_400_000).toISOString().slice(0, 10);
+}
+
+export const paymentTermsLabel = (days: number) => (days === 0 ? "Due on receipt" : `Net ${days}`);

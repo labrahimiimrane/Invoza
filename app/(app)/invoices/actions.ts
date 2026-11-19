@@ -66,11 +66,23 @@ async function itemRows(tx: Tx, userId: string, { items, amounts }: ParsedInvoic
   }));
 }
 
-const headerData = ({ clientId, issueDate, dueDate, notes, discount, amounts }: ParsedInvoice) => ({
+const headerData = ({
   clientId,
   issueDate,
   dueDate,
   notes,
+  paymentTermsDays,
+  paymentInstructions,
+  discount,
+  amounts,
+}: ParsedInvoice) => ({
+  clientId,
+  issueDate,
+  dueDate,
+  notes,
+  // Blank terms or instructions store null, clearing any stored value.
+  paymentTermsDays,
+  paymentInstructions,
   // Saving with no discount clears any stored one.
   discountType: discount?.type ?? null,
   discountValue: discount?.value ?? null,

@@ -4,7 +4,16 @@ import { Prisma, type DiscountType, type InvoiceStatus } from "@/app/generated/p
 import { getBusinessProfile } from "@/lib/business-profile";
 import { listClients } from "@/lib/clients";
 import { isValidId } from "@/lib/form";
-import { INVOICE_FIELDS, MAX_LINES, isValidQuantity, type InvoiceFailure } from "@/lib/invoice-fields";
+import {
+  INVOICE_FIELDS,
+  MAX_LINES,
+  DUE_DATE_TOO_LATE_ERROR,
+  addDays,
+  isCalendarDate,
+  isValidQuantity,
+  parsePaymentTerms,
+  type InvoiceFailure,
+} from "@/lib/invoice-fields";
 import {
   DISCOUNT_TOO_LARGE_ERROR,
   calculateInvoice,
@@ -22,13 +31,6 @@ import { optionalText } from "@/lib/validation";
 export const INVALID_ERROR = "Please fix the highlighted fields.";
 const ITEMS_READ_ERROR = "Something went wrong reading the line items. Try again.";
 
-// A real calendar date in YYYY-MM-DD form, compared as UTC midnight.
-const isCalendarDate = (value: string) => {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const date = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
-};
-
 const dateField = z.string().trim().refine(isCalendarDate, "Enter a valid date");
 
 const headerSchema = z
@@ -37,6 +39,7 @@ const headerSchema = z
     issueDate: dateField,
     dueDate: dateField,
     notes: optionalText(2000, "Notes"),
+    paymentInstructions: optionalText(2000, "Payment instructions"),
   })
   // ISO dates compare correctly as strings.
   .refine((value) => value.dueDate >= value.issueDate, {
@@ -71,6 +74,8 @@ export type ParsedInvoice = {
   issueDate: Date;
   dueDate: Date;
   notes: string | null;
+  paymentTermsDays: number | null;
+  paymentInstructions: string | null;
   discount: DiscountInput | null;
   items: z.output<typeof lineSchema>[];
   amounts: InvoiceAmounts;
@@ -101,8 +106,24 @@ export function parseInvoiceForm(
   }
 
   const fieldErrors: Record<string, string> = {};
-  const header = headerSchema.safeParse(Object.fromEntries(INVOICE_FIELDS.map((field) => [field, read(field)])));
-  if (!header.success) collect(header.error.issues, [], fieldErrors);
+  const terms = parsePaymentTerms(read("paymentTerms"));
+  if (!terms.ok) fieldErrors.paymentTerms = terms.error;
+  const termsDays = terms.ok ? terms.days : null;
+
+  const headerInput: Record<string, string> = Object.fromEntries(INVOICE_FIELDS.map((field) => [field, read(field)]));
+  // With terms set, the due date is derived from the issue date and the submitted
+  // one is ignored: the form shows it read-only, so it never gets its own error.
+  const termsApply = termsDays !== null && isCalendarDate(headerInput.issueDate.trim());
+  if (termsApply) headerInput.dueDate = addDays(headerInput.issueDate.trim(), termsDays);
+  const header = headerSchema.safeParse(headerInput);
+  if (!header.success) {
+    collect(header.error.issues, [], fieldErrors);
+    if (termsDays !== null && fieldErrors.dueDate) {
+      // A derived date can only fail by passing year 9999; report it on the terms.
+      delete fieldErrors.dueDate;
+      if (termsApply) fieldErrors.paymentTerms = DUE_DATE_TOO_LATE_ERROR;
+    }
+  }
 
   const items = itemsSchema.safeParse(rawItems);
   if (!items.success) {
@@ -117,7 +138,7 @@ export function parseInvoiceForm(
   const discount = parseDiscount(read("discountType"), read("discountValue"));
   if (!discount.ok) fieldErrors.discountValue = discount.error;
 
-  if (!header.success || !items.success || !discount.ok) {
+  if (!header.success || !terms.ok || !items.success || !discount.ok) {
     return { ok: false, result: { success: false, error: INVALID_ERROR, fieldErrors } };
   }
 
@@ -141,6 +162,8 @@ export function parseInvoiceForm(
       issueDate: toDate(header.data.issueDate),
       dueDate: toDate(header.data.dueDate),
       notes: header.data.notes,
+      paymentTermsDays: termsDays,
+      paymentInstructions: header.data.paymentInstructions,
       discount: discount.discount,
       items: items.data,
       amounts,
@@ -188,6 +211,8 @@ export type InvoiceDetail = InvoiceListItem & {
   clientEmail: string | null;
   clientBillingAddress: string | null;
   notes: string | null;
+  paymentTermsDays: number | null;
+  paymentInstructions: string | null;
   subtotal: string;
   discountType: DiscountType | null;
   discountValue: string | null;
@@ -296,6 +321,8 @@ export const getInvoice = cache(async (id: string): Promise<InvoiceDetail | null
       clientEmail: true,
       clientBillingAddress: true,
       notes: true,
+      paymentTermsDays: true,
+      paymentInstructions: true,
       subtotal: true,
       discountType: true,
       discountValue: true,

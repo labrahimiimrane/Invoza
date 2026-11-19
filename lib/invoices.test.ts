@@ -7,6 +7,7 @@ vi.mock("@/lib/auth-session", () => ({ requireUser: vi.fn(), getCurrentUser: vi.
 
 const { parseInvoiceForm } = await import("@/lib/invoices");
 const { DISCOUNT_PERCENT_ERROR, DISCOUNT_TOO_LARGE_ERROR } = await import("@/lib/invoice-math");
+const { PAYMENT_TERMS_ERROR } = await import("@/lib/invoice-fields");
 
 const form = (discount: { discountType?: string; discountValue?: string }, unitPrice = "40.00") => {
   const data = new FormData();
@@ -77,5 +78,77 @@ describe("parseInvoiceForm discount wiring", () => {
     expect(parsed.ok).toBe(true);
     if (!parsed.ok) return;
     expect(parsed.data.discount).toBeNull();
+  });
+});
+
+describe("parseInvoiceForm payment terms and instructions", () => {
+  const withHeader = (fields: Record<string, string>) => {
+    const data = form({});
+    for (const [name, value] of Object.entries(fields)) data.set(name, value);
+    return data;
+  };
+  const errorsOf = (data: FormData) => {
+    const parsed = parseInvoiceForm(data);
+    expect(parsed.ok).toBe(false);
+    return parsed.ok ? {} : (parsed.result.fieldErrors ?? {});
+  };
+
+  it("derives the due date from the terms and ignores the submitted one", () => {
+    const parsed = parseInvoiceForm(withHeader({ paymentTerms: "30", dueDate: "2030-01-01" }));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.data.paymentTermsDays).toBe(30);
+    expect(parsed.data.dueDate.toISOString().slice(0, 10)).toBe("2026-12-19");
+  });
+
+  it("accepts terms with a blank due date", () => {
+    const parsed = parseInvoiceForm(withHeader({ paymentTerms: "0", dueDate: "" }));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.data.paymentTermsDays).toBe(0);
+    expect(parsed.data.dueDate.toISOString().slice(0, 10)).toBe("2026-11-19");
+  });
+
+  it("rejects invalid terms on paymentTerms", () => {
+    expect(errorsOf(withHeader({ paymentTerms: "400" }))).toEqual({ paymentTerms: PAYMENT_TERMS_ERROR });
+  });
+
+  it("keeps the manual due date and its rules when terms are blank", () => {
+    const parsed = parseInvoiceForm(withHeader({ paymentTerms: "" }));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.data.paymentTermsDays).toBeNull();
+    expect(parsed.data.dueDate.toISOString().slice(0, 10)).toBe("2026-12-19");
+    expect(errorsOf(withHeader({ dueDate: "2026-11-01" }))).toEqual({
+      dueDate: "Due date can't be before the issue date",
+    });
+  });
+
+  it("reports only the issue date when terms are set and the issue date is invalid", () => {
+    expect(errorsOf(withHeader({ paymentTerms: "30", issueDate: "", dueDate: "" }))).toEqual({
+      issueDate: "Enter a valid date",
+    });
+  });
+
+  it("trims instructions, stores blank as null, and limits them to 2000 characters", () => {
+    const parsed = parseInvoiceForm(withHeader({ paymentInstructions: "  IBAN NL00 BANK 0123\n  " }));
+    expect(parsed.ok && parsed.data.paymentInstructions).toBe("IBAN NL00 BANK 0123");
+    const blank = parseInvoiceForm(withHeader({ paymentInstructions: "   " }));
+    expect(blank.ok && blank.data.paymentInstructions).toBeNull();
+    expect(errorsOf(withHeader({ paymentInstructions: "x".repeat(2001) }))).toEqual({
+      paymentInstructions: "Payment instructions must be 2000 characters or fewer",
+    });
+  });
+});
+
+describe("parseInvoiceForm derived due date limits", () => {
+  it("reports terms that push the due date past 9999 on paymentTerms", () => {
+    const data = form({});
+    data.set("issueDate", "9999-12-20");
+    data.set("paymentTerms", "30");
+    const parsed = parseInvoiceForm(data);
+    expect(parsed.ok).toBe(false);
+    if (parsed.ok) return;
+    expect(parsed.result.fieldErrors).toEqual({ paymentTerms: "These terms put the due date past the year 9999" });
   });
 });

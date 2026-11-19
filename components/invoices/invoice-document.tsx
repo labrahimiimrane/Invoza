@@ -21,6 +21,8 @@ export type InvoiceDocumentData = {
   number: string | null;
   issueDate: string | null; // YYYY-MM-DD
   dueDate: string | null; // YYYY-MM-DD
+  // "Net 30" or "Due on receipt"; null hides the item.
+  paymentTerms: string | null;
   currency: string;
   from: { name: string; email: string | null; phone: string | null; address: string | null } | null;
   billTo: { name: string; companyName: string | null; email: string | null; billingAddress: string | null } | null;
@@ -32,6 +34,7 @@ export type InvoiceDocumentData = {
   total: string;
   totalTooLarge?: boolean;
   notes: string | null;
+  paymentInstructions: string | null;
 };
 
 // "Discount" for a fixed amount, "Discount (10%)" for a percentage.
@@ -90,7 +93,7 @@ export function InvoiceDocument({ data }: { data: InvoiceDocumentData }) {
         </section>
       </div>
 
-      <dl className="grid grid-cols-2 gap-4 sm:max-w-sm">
+      <dl className="grid grid-cols-2 gap-4 sm:max-w-lg sm:grid-cols-3">
         <div>
           <dt className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">Issue date</dt>
           <dd className="mt-1">{date(data.issueDate)}</dd>
@@ -99,6 +102,12 @@ export function InvoiceDocument({ data }: { data: InvoiceDocumentData }) {
           <dt className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">Due date</dt>
           <dd className="mt-1">{date(data.dueDate)}</dd>
         </div>
+        {data.paymentTerms && (
+          <div>
+            <dt className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">Payment terms</dt>
+            <dd className="mt-1">{data.paymentTerms}</dd>
+          </div>
+        )}
       </dl>
 
       <div className="overflow-x-auto print:overflow-visible">
@@ -155,6 +164,13 @@ export function InvoiceDocument({ data }: { data: InvoiceDocumentData }) {
           {data.totalTooLarge ? <span className="text-destructive">Too large</span> : money(data.total)}
         </dd>
       </dl>
+
+      {data.paymentInstructions && (
+        <section>
+          <Heading>Payment instructions</Heading>
+          <p className="break-words whitespace-pre-line">{data.paymentInstructions}</p>
+        </section>
+      )}
 
       {data.notes && (
         <section>
