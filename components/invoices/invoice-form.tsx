@@ -149,7 +149,13 @@ function InvoiceForm({
   const preview = previewInvoice(lines);
 
   useEffect(() => {
-    if (!failed?.fieldErrors) return;
+    if (!failed) return;
+    // F-07: the pending fieldset may have taken focus away (Enter in a field), so a
+    // form-level error takes focus itself; field errors focus the first invalid field.
+    if (!failed.fieldErrors) {
+      formRef.current?.querySelector<HTMLElement>("#form-error")?.focus();
+      return;
+    }
     const first = errorTargets(lines.length).find((target) => failed.fieldErrors?.[target.key]);
     if (first) formRef.current?.querySelector<HTMLElement>(`#${first.id}`)?.focus();
     // Only when a new result arrives, not on every keystroke.
@@ -251,7 +257,7 @@ function InvoiceForm({
     <div className="grid items-start gap-6 xl:grid-cols-2">
       <form ref={formRef} onSubmit={submit} noValidate className="grid min-w-0 gap-6">
         {failed && !failed.fieldErrors && (
-          <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+          <p id="form-error" tabIndex={-1} role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
             {failed.error}
           </p>
         )}
