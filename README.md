@@ -35,6 +35,8 @@ prefix, a command runs against your dev database.
 1. **Before you start.**
    - Set `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL` (the production https
      origin) in Vercel.
+   - Confirm in the Vercel project settings that the Git production branch is
+     `main`, so the push in step 6 deploys production.
    - Copy the production database's **direct (non-pooler)** Neon connection
      string, and keep it only in this terminal session. Never write it to
      `.env`. Run this, paste the URL at the silent prompt, and press Enter.
@@ -97,8 +99,6 @@ prefix, a command runs against your dev database.
 6. **Push straight away, then check the deployment.** The old public code
    can't create new records once `userId` is required, so don't leave a gap
    after step 5.
-   - Before pushing, confirm in the Vercel project settings that the Git
-     production branch is `main`, so this push deploys production.
    - Push:
 
      ```bash
@@ -110,11 +110,11 @@ prefix, a command runs against your dev database.
    - Sign in at the production URL with the owner account, and confirm that
      your existing clients and invoices appear.
 
-   If the deployment fails, do **not** roll back the migration. Fix the cause,
-   such as a missing `BETTER_AUTH_SECRET` or `BETTER_AUTH_URL`, or a build
-   error, then redeploy from the Vercel dashboard or push the fix. Until the
-   new deployment is live, the old site can still show data but can't create
-   records.
+   If the deployment fails or the sign-in check fails, do **not** roll back the
+   migration. Fix the cause, such as a missing `BETTER_AUTH_SECRET` or
+   `BETTER_AUTH_URL`, or a build error, then redeploy from the Vercel dashboard
+   or push the fix. Until the new deployment is live, the old site can still
+   show data but can't create records.
 
 7. **Clean up.** Remove the connection string from your session:
 
