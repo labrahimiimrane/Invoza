@@ -3,10 +3,12 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense } from "react";
-import { FileTextIcon, LayoutDashboardIcon, PackageIcon, SettingsIcon, UsersIcon } from "lucide-react";
+import { FileTextIcon, LayoutDashboardIcon, LogOutIcon, PackageIcon, SettingsIcon, UsersIcon } from "lucide-react";
+import { signOut } from "@/app/(auth)/actions";
 import {
   Sidebar,
   SidebarContent,
+  SidebarFooter,
   SidebarGroup,
   SidebarGroupContent,
   SidebarHeader,
@@ -14,6 +16,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/components/ui/sidebar";
+import type { CurrentUser } from "@/lib/auth-session";
 
 const NAV_ITEMS = [
   { href: "/", label: "Dashboard", icon: LayoutDashboardIcon },
@@ -48,7 +51,7 @@ function ActiveNavMenu() {
   return <NavMenu pathname={usePathname()} />;
 }
 
-export function AppSidebar() {
+export function AppSidebar({ user }: { user: CurrentUser }) {
   return (
     <Sidebar>
       <SidebarHeader>
@@ -71,6 +74,22 @@ export function AppSidebar() {
           </SidebarGroupContent>
         </SidebarGroup>
       </SidebarContent>
+      <SidebarFooter>
+        <div className="grid gap-0.5 px-2 py-1.5 text-sm">
+          <span className="truncate font-medium">{user.name}</span>
+          <span className="truncate text-muted-foreground">{user.email}</span>
+        </div>
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <form action={signOut}>
+              <SidebarMenuButton type="submit">
+                <LogOutIcon />
+                <span>Sign out</span>
+              </SidebarMenuButton>
+            </form>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarFooter>
     </Sidebar>
   );
 }

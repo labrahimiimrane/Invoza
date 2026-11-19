@@ -10,6 +10,7 @@ import { INVOICE_SETTINGS_ID } from "@/lib/invoice-settings";
 import { isStoredStatus, type UpdateStatusResult } from "@/lib/invoice-status";
 import { INVALID_ERROR, parseInvoiceForm, type ParsedInvoice } from "@/lib/invoices";
 import { prisma } from "@/lib/prisma";
+import { requireUser } from "@/lib/auth-session";
 
 type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
 
@@ -78,6 +79,7 @@ export async function createInvoice(
   _prevState: CreateInvoiceResult | null,
   formData: FormData,
 ): Promise<CreateInvoiceResult> {
+  await requireUser();
   const parsed = parseInvoiceForm(formData);
   if (!parsed.ok) return parsed.result;
 
@@ -134,6 +136,7 @@ export async function updateInvoice(
   _prevState: unknown,
   formData: FormData,
 ): Promise<InvoiceFailure> {
+  await requireUser();
   const parsed = parseInvoiceForm(formData);
   if (!parsed.ok) return parsed.result;
   if (!isValidId(id)) return { success: false, error: GONE_ERROR };
@@ -167,6 +170,7 @@ export async function updateInvoice(
 }
 
 export async function deleteInvoice(id: string): Promise<InvoiceFailure> {
+  await requireUser();
   // Deleting is idempotent: a missing or already-deleted invoice counts as success.
   // Line items cascade; numbers are never reused because nextNumber only increments.
   if (isValidId(id)) {
@@ -188,6 +192,7 @@ export async function updateInvoiceStatus(
   _prevState: unknown,
   formData: FormData,
 ): Promise<UpdateStatusResult> {
+  await requireUser();
   // OVERDUE is derived from the due date, so it is never accepted here.
   const status = formData.get("status");
   if (!isStoredStatus(status)) return { success: false, error: "Choose Draft, Unpaid or Paid." };

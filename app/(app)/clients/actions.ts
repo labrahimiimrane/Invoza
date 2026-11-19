@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { Prisma } from "@/app/generated/prisma/client";
 import { isValidId, parseForm } from "@/lib/form";
 import { prisma } from "@/lib/prisma";
+import { requireUser } from "@/lib/auth-session";
 import {
   CLIENT_FIELDS,
   clientSchema,
@@ -20,6 +21,7 @@ export async function createClient(
   _prevState: ClientFormResult | null,
   formData: FormData,
 ): Promise<ClientFormResult> {
+  await requireUser();
   const parsed = parseForm(clientSchema, CLIENT_FIELDS, formData);
   if (!parsed.ok) return { success: false, error: INVALID_ERROR, fieldErrors: parsed.fieldErrors, values: parsed.values };
 
@@ -40,6 +42,7 @@ export async function updateClient(
   _prevState: ClientFormResult | null,
   formData: FormData,
 ): Promise<ClientFormResult> {
+  await requireUser();
   const parsed = parseForm(clientSchema, CLIENT_FIELDS, formData);
   if (!parsed.ok) return { success: false, error: INVALID_ERROR, fieldErrors: parsed.fieldErrors, values: parsed.values };
   if (!isValidId(id)) return { success: false, error: GONE_ERROR, values: parsed.values };
@@ -58,6 +61,7 @@ export async function updateClient(
 }
 
 export async function deleteClient(id: string): Promise<DeleteClientResult> {
+  await requireUser();
   // Deleting is idempotent: a missing or already-deleted client counts as success.
   if (isValidId(id)) {
     try {

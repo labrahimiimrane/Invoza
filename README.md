@@ -2,6 +2,17 @@ This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-
 
 ## Getting Started
 
+Create a `.env` file with:
+
+| Variable | Purpose |
+| --- | --- |
+| `DATABASE_URL` | PostgreSQL (Neon) connection string |
+| `BETTER_AUTH_SECRET` | Random secret of at least 32 characters, e.g. `openssl rand -base64 32` |
+| `BETTER_AUTH_URL` | The app's origin, e.g. `http://localhost:3000` |
+
+No email provider is configured yet: in development, password reset links are
+printed to the dev server console.
+
 First, run the development server:
 
 ```bash

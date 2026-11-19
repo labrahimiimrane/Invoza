@@ -13,6 +13,7 @@ import {
 } from "@/lib/invoice-settings";
 import { parseForm } from "@/lib/form";
 import { prisma } from "@/lib/prisma";
+import { requireUser } from "@/lib/auth-session";
 import {
   BUSINESS_PROFILE_ID,
   PROFILE_FIELDS,
@@ -25,6 +26,7 @@ export async function saveBusinessProfile(
   _prevState: SaveBusinessProfileResult | null,
   formData: FormData,
 ): Promise<SaveBusinessProfileResult> {
+  await requireUser();
   const values = Object.fromEntries(
     PROFILE_FIELDS.map((field) => {
       const value = formData.get(field);
@@ -64,6 +66,7 @@ export async function saveInvoiceSettings(
   _prevState: SaveInvoiceSettingsResult | null,
   formData: FormData,
 ): Promise<SaveInvoiceSettingsResult> {
+  await requireUser();
   const parsed = parseForm(invoiceSettingsSchema, INVOICE_SETTINGS_FIELDS, formData);
   if (!parsed.ok) {
     return { success: false, error: "Please fix the highlighted fields.", fieldErrors: parsed.fieldErrors, values: parsed.values };

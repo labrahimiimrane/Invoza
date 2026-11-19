@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { Prisma } from "@/app/generated/prisma/client";
 import { RATE_2DP, isRateInRange } from "@/lib/money";
 import { prisma } from "@/lib/prisma";
+import { requireUser } from "@/lib/auth-session";
 
 // The MVP has exactly one invoice settings row; the invoices migration inserts it.
 export const INVOICE_SETTINGS_ID = "default";
@@ -56,6 +57,9 @@ export function toInvoiceSettingsDTO(row: {
 }
 
 export async function getInvoiceSettings(): Promise<InvoiceSettingsDTO> {
+  // Pages are not protected by the (app) layout alone, so every loader checks the
+  // session itself.
+  await requireUser();
   const row = await prisma.invoiceSettings.findUniqueOrThrow({ where: { id: INVOICE_SETTINGS_ID }, select: SETTINGS_SELECT });
   return toInvoiceSettingsDTO(row);
 }

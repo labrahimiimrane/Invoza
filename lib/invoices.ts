@@ -8,6 +8,7 @@ import { INVOICE_FIELDS, MAX_LINES, isValidQuantity, type InvoiceFailure } from 
 import { calculateInvoice, type InvoiceAmounts } from "@/lib/invoice-math";
 import { DECIMAL_2DP, RATE_2DP, isRateInRange } from "@/lib/money";
 import { prisma } from "@/lib/prisma";
+import { requireUser } from "@/lib/auth-session";
 import { getInvoiceSettings } from "@/lib/invoice-settings";
 import { listServices } from "@/lib/services";
 import { optionalText } from "@/lib/validation";
@@ -206,11 +207,15 @@ const toListItem = (row: ListRow): InvoiceListItem => ({
 const NEWEST_FIRST = [{ createdAt: "desc" as const }, { number: "desc" as const }];
 
 export async function listInvoices(): Promise<InvoiceListItem[]> {
+  // Pages are not protected by the (app) layout alone, so every loader checks the
+  // session itself.
+  await requireUser();
   const rows = await prisma.invoice.findMany({ orderBy: NEWEST_FIRST, select: LIST_SELECT });
   return rows.map(toListItem);
 }
 
 export async function listRecentInvoices(limit: number): Promise<InvoiceListItem[]> {
+  await requireUser();
   const rows = await prisma.invoice.findMany({ orderBy: NEWEST_FIRST, select: LIST_SELECT, take: limit });
   return rows.map(toListItem);
 }
@@ -238,6 +243,7 @@ function sumByCurrency(rows: { currency: string; count: number; sum: Decimal | n
 // Overdue is derived as in lib/invoice-status.ts: unpaid and due before `today`
 // (YYYY-MM-DD, UTC), or a legacy stored OVERDUE. Outstanding includes overdue.
 export async function getInvoiceStats(today: string): Promise<InvoiceStats> {
+  await requireUser();
   const [byStatus, overdue] = await Promise.all([
     prisma.invoice.groupBy({ by: ["status", "currency"], _sum: { total: true }, _count: { _all: true } }),
     prisma.invoice.groupBy({
@@ -262,6 +268,7 @@ export async function getInvoiceStats(today: string): Promise<InvoiceStats> {
 
 // cache() shares one lookup between generateMetadata and the page in a single render.
 export const getInvoice = cache(async (id: string): Promise<InvoiceDetail | null> => {
+  await requireUser();
   const row = await prisma.invoice.findUnique({
     where: { id },
     select: {

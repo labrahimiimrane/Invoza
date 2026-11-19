@@ -2,6 +2,7 @@ import { cache } from "react";
 import { z } from "zod";
 import { DECIMAL_2DP, RATE_2DP, isRateInRange } from "@/lib/money";
 import { prisma } from "@/lib/prisma";
+import { requireUser } from "@/lib/auth-session";
 import { optionalText } from "@/lib/validation";
 
 export const SERVICE_FIELDS = ["name", "description", "unitPrice", "defaultTaxRate"] as const;
@@ -73,12 +74,16 @@ const toDTO = (row: ServiceRow): ServiceDTO => ({
 });
 
 export async function listServices(): Promise<ServiceDTO[]> {
+  // Pages are not protected by the (app) layout alone, so every loader checks the
+  // session itself.
+  await requireUser();
   const rows = await prisma.service.findMany({ orderBy: { name: "asc" }, select: SERVICE_SELECT });
   return rows.map(toDTO);
 }
 
 // cache() shares one lookup between generateMetadata and the page in a single render.
 export const getService = cache(async (id: string): Promise<ServiceDTO | null> => {
+  await requireUser();
   const row = await prisma.service.findUnique({ where: { id }, select: SERVICE_SELECT });
   return row && toDTO(row);
 });

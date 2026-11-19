@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import { requireUser } from "@/lib/auth-session";
 import { optionalEmail, optionalText } from "@/lib/validation";
 
 // The MVP has exactly one business profile; every read and write targets this row.
@@ -48,6 +49,9 @@ export const businessProfileSchema = z.object({
 });
 
 export async function getBusinessProfile(): Promise<BusinessProfileDTO | null> {
+  // Pages are not protected by the (app) layout alone, so every loader checks the
+  // session itself.
+  await requireUser();
   return prisma.businessProfile.findUnique({
     where: { id: BUSINESS_PROFILE_ID },
     select: { name: true, email: true, phone: true, address: true, currency: true },
