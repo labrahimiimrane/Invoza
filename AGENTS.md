@@ -43,6 +43,8 @@ Package manager: npm.
 - Production server: `npm run start`
 - Lint: `npm run lint`
 - Typecheck: `npx tsc --noEmit`
+- Test: `npm test` (Vitest, runs once; tests live next to source as `*.test.ts`)
+- Test watch: `npm run test:watch`
 - Prisma CLI: `npx prisma <command> --config prisma7.config.ts` (the config file
   is not the default `prisma.config.ts` name, so pass it explicitly to load
   `DATABASE_URL` and the migrations path)
@@ -50,4 +52,5 @@ Package manager: npm.
     (output: `app/generated/prisma`, gitignored)
   - New migration: `npx prisma migrate dev --config prisma7.config.ts`
 
-No test command is configured yet. Tests are not a gate until one is added here.
+Unit tests are a gate for logic-bearing changes: `npm test` must pass before a
+step is approved and before merging.
