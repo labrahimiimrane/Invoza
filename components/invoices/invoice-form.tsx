@@ -256,84 +256,88 @@ function InvoiceForm({
           </p>
         )}
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Details</CardTitle>
-            <CardDescription>Amounts in {currency}.</CardDescription>
-          </CardHeader>
-          <CardContent className="grid gap-5">
-            <div className="grid gap-2 sm:max-w-md">
-              <Label htmlFor="clientId">Client</Label>
-              <select
-                id="clientId"
-                value={header.clientId}
-                onChange={(event) => setField("clientId", event.target.value)}
-                className={SELECT_CLASS}
-                {...a11y("clientId")}
-              >
-                <option value="" disabled>
-                  Choose a client
-                </option>
-                {clients.map((client) => (
-                  <option key={client.id} value={client.id}>
-                    {client.companyName ? `${client.name} (${client.companyName})` : client.name}
+        {/* F-05: while a save is pending the native fieldset disables every field and
+            the add/remove line buttons, so nothing can drift from the submitted lines. */}
+        <fieldset disabled={pending} className="m-0 grid min-w-0 gap-6 border-0 p-0">
+          <Card>
+            <CardHeader>
+              <CardTitle>Details</CardTitle>
+              <CardDescription>Amounts in {currency}.</CardDescription>
+            </CardHeader>
+            <CardContent className="grid gap-5">
+              <div className="grid gap-2 sm:max-w-md">
+                <Label htmlFor="clientId">Client</Label>
+                <select
+                  id="clientId"
+                  value={header.clientId}
+                  onChange={(event) => setField("clientId", event.target.value)}
+                  className={SELECT_CLASS}
+                  {...a11y("clientId")}
+                >
+                  <option value="" disabled>
+                    Choose a client
                   </option>
-                ))}
-              </select>
-              {message("clientId")}
-            </div>
-
-            <div className="grid items-start gap-5 sm:grid-cols-2 sm:max-w-md">
-              <div className="grid gap-2">
-                <Label htmlFor="issueDate">Issue date</Label>
-                <Input id="issueDate" type="date" value={header.issueDate} onChange={(event) => setField("issueDate", event.target.value)} {...a11y("issueDate")} />
-                {message("issueDate")}
+                  {clients.map((client) => (
+                    <option key={client.id} value={client.id}>
+                      {client.companyName ? `${client.name} (${client.companyName})` : client.name}
+                    </option>
+                  ))}
+                </select>
+                {message("clientId")}
               </div>
-              <div className="grid gap-2">
-                <Label htmlFor="dueDate">Due date</Label>
-                <Input id="dueDate" type="date" value={header.dueDate} onChange={(event) => setField("dueDate", event.target.value)} {...a11y("dueDate")} />
-                {message("dueDate")}
+
+              <div className="grid items-start gap-5 sm:grid-cols-2 sm:max-w-md">
+                <div className="grid gap-2">
+                  <Label htmlFor="issueDate">Issue date</Label>
+                  <Input id="issueDate" type="date" value={header.issueDate} onChange={(event) => setField("issueDate", event.target.value)} {...a11y("issueDate")} />
+                  {message("issueDate")}
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="dueDate">Due date</Label>
+                  <Input id="dueDate" type="date" value={header.dueDate} onChange={(event) => setField("dueDate", event.target.value)} {...a11y("dueDate")} />
+                  {message("dueDate")}
+                </div>
               </div>
-            </div>
 
-            <div className="grid gap-2">
-              <Label htmlFor="notes">
-                Notes <span className="font-normal text-muted-foreground">(optional)</span>
-              </Label>
-              <Textarea id="notes" rows={3} value={header.notes} onChange={(event) => setField("notes", event.target.value)} {...a11y("notes")} />
-              {message("notes")}
-            </div>
-          </CardContent>
-        </Card>
+              <div className="grid gap-2">
+                <Label htmlFor="notes">
+                  Notes <span className="font-normal text-muted-foreground">(optional)</span>
+                </Label>
+                <Textarea id="notes" rows={3} value={header.notes} onChange={(event) => setField("notes", event.target.value)} {...a11y("notes")} />
+                {message("notes")}
+              </div>
+            </CardContent>
+          </Card>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Line items</CardTitle>
-            <CardDescription>Pick a saved service or type a custom line. Totals update as you type.</CardDescription>
-          </CardHeader>
-          <CardContent className="grid gap-6">
-            <LineItems
-              lines={lines}
-              services={services}
-              amounts={preview.lines}
-              currency={currency}
-              fieldErrors={lineFieldErrors}
-              onChange={(index, patch) =>
-                setLines((current) => current.map((line, i) => (i === index ? { ...line, ...patch } : line)))
-              }
-              onAdd={() => {
-                if (lines.length >= MAX_LINES) return;
-                focusLine.current = lines.length;
-                setLines((current) => [...current, newLine(blankLine(defaultTaxRate))]);
-              }}
-              onRemove={(index) => {
-                if (Object.keys(fieldErrors).some(isLineError)) setDismissedResult(state);
-                setLines((current) => current.filter((_, i) => i !== index));
-              }}
-            />
-            <InvoiceSummary preview={preview} currency={currency} />
-          </CardContent>
-        </Card>
+          <Card>
+            <CardHeader>
+              <CardTitle>Line items</CardTitle>
+              <CardDescription>Pick a saved service or type a custom line. Totals update as you type.</CardDescription>
+            </CardHeader>
+            <CardContent className="grid gap-6">
+              <LineItems
+                lines={lines}
+                services={services}
+                amounts={preview.lines}
+                currency={currency}
+                fieldErrors={lineFieldErrors}
+                onChange={(index, patch) =>
+                  setLines((current) => current.map((line, i) => (i === index ? { ...line, ...patch } : line)))
+                }
+                onAdd={() => {
+                  if (lines.length >= MAX_LINES) return;
+                  focusLine.current = lines.length;
+                  setLines((current) => [...current, newLine(blankLine(defaultTaxRate))]);
+                }}
+                onRemove={(index) => {
+                  if (Object.keys(fieldErrors).some(isLineError)) setDismissedResult(state);
+                  setLines((current) => current.filter((_, i) => i !== index));
+                }}
+              />
+              <InvoiceSummary preview={preview} currency={currency} />
+            </CardContent>
+          </Card>
+        </fieldset>
 
         <div className="flex flex-wrap gap-2">
           <Button type="submit" disabled={pending}>
