@@ -26,6 +26,9 @@ export type SaveBusinessProfileResult =
 
 const CURRENCY_CODES = new Set(Intl.supportedValuesOf("currency"));
 
+// An exact, uppercase ISO 4217 code from the runtime's supported list.
+export const isCurrencyCode = (value: string) => CURRENCY_CODES.has(value);
+
 export function getCurrencyOptions(): { code: string; label: string }[] {
   const names = new Intl.DisplayNames(["en"], { type: "currency" });
   return [...CURRENCY_CODES].map((code) => ({
@@ -43,7 +46,7 @@ export const businessProfileSchema = z.object({
   email: optionalEmail("Email"),
   phone: optionalText(40, "Phone"),
   address: optionalText(500, "Address"),
-  currency: z.string().refine((value) => CURRENCY_CODES.has(value), "Choose a currency"),
+  currency: z.string().refine(isCurrencyCode, "Choose a currency"),
 });
 
 export async function getBusinessProfile(): Promise<BusinessProfileDTO | null> {

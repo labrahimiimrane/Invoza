@@ -1,7 +1,7 @@
 import { cache } from "react";
 import { z } from "zod";
 import { Prisma, type DiscountType, type InvoiceStatus } from "@/app/generated/prisma/client";
-import { getBusinessProfile } from "@/lib/business-profile";
+import { getBusinessProfile, isCurrencyCode } from "@/lib/business-profile";
 import { listClients } from "@/lib/clients";
 import { isValidId } from "@/lib/form";
 import {
@@ -36,6 +36,7 @@ const dateField = z.string().trim().refine(isCalendarDate, "Enter a valid date")
 const headerSchema = z
   .object({
     clientId: z.string().trim().refine(isValidId, "Choose a client"),
+    currency: z.string().trim().refine(isCurrencyCode, "Choose a currency"),
     issueDate: dateField,
     dueDate: dateField,
     notes: optionalText(2000, "Notes"),
@@ -71,6 +72,7 @@ const itemsSchema = z
 
 export type ParsedInvoice = {
   clientId: string;
+  currency: string;
   issueDate: Date;
   dueDate: Date;
   notes: string | null;
@@ -159,6 +161,7 @@ export function parseInvoiceForm(
     ok: true,
     data: {
       clientId: header.data.clientId,
+      currency: header.data.currency,
       issueDate: toDate(header.data.issueDate),
       dueDate: toDate(header.data.dueDate),
       notes: header.data.notes,

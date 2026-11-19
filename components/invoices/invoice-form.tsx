@@ -36,7 +36,8 @@ type InvoiceAction = (prevState: CreateInvoiceResult | null, formData: FormData)
 type SharedProps = {
   clients: ClientDTO[];
   services: ServiceDTO[];
-  currency: string;
+  // ISO 4217 options, computed on the server.
+  currencies: { code: string; label: string }[];
   // Current business details for the preview's "From" section.
   profile: InvoiceDocumentData["from"];
   // Starting tax rate for new custom lines (Settings); null means 0.
@@ -60,7 +61,7 @@ type FormProps = SharedProps & {
 
 // Remounting the form (new key) is how "Create another invoice" resets every
 // piece of state, including the action result.
-export function NewInvoice({ today, ...props }: SharedProps & { today: string }) {
+export function NewInvoice({ today, defaultCurrency, ...props }: SharedProps & { today: string; defaultCurrency: string }) {
   // `today` (YYYY-MM-DD) is passed in so the default date is a test seam.
   const [formKey, setFormKey] = useState(0);
   return (
@@ -68,7 +69,7 @@ export function NewInvoice({ today, ...props }: SharedProps & { today: string })
       key={formKey}
       {...props}
       action={createInvoice}
-      initialHeader={{ clientId: "", issueDate: today, paymentTerms: "", dueDate: "", notes: "", paymentInstructions: "" }}
+      initialHeader={{ clientId: "", currency: defaultCurrency, issueDate: today, paymentTerms: "", dueDate: "", notes: "", paymentInstructions: "" }}
       initialLines={[blankLine(props.defaultTaxRate)]}
       initialDiscount={NO_DISCOUNT}
       submitLabel="Create invoice"
@@ -142,7 +143,7 @@ const errorTargets = (lineCount: number) => [
 function InvoiceForm({
   clients,
   services,
-  currency,
+  currencies,
   action,
   initialHeader,
   initialLines,
@@ -224,6 +225,7 @@ function InvoiceForm({
     );
   }
 
+  const currency = header.currency;
   const lockedDueDate = derivedDueDate(header);
   const dueDate = lockedDueDate ?? header.dueDate;
   const days = termsDays(header);
@@ -334,6 +336,31 @@ function InvoiceForm({
                   ))}
                 </select>
                 {message("clientId")}
+              </div>
+
+              <div className="grid gap-2 sm:max-w-md">
+                <Label htmlFor="currency">Currency</Label>
+                <select
+                  id="currency"
+                  value={header.currency}
+                  onChange={(event) => setField("currency", event.target.value)}
+                  className={SELECT_CLASS}
+                  {...a11y("currency")}
+                  aria-describedby={["currency-hint", fieldErrors.currency && "currency-error"].filter(Boolean).join(" ")}
+                >
+                  <option value="" disabled>
+                    Choose a currency
+                  </option>
+                  {currencies.map(({ code, label }) => (
+                    <option key={code} value={code}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+                <p id="currency-hint" className="text-sm text-muted-foreground">
+                  Amounts aren&apos;t converted.
+                </p>
+                {message("currency")}
               </div>
 
               <div className="grid items-start gap-5 sm:max-w-2xl sm:grid-cols-3">

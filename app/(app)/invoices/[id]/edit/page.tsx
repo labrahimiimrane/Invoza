@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { updateInvoice } from "@/app/(app)/invoices/actions";
 import { EditInvoice } from "@/components/invoices/invoice-form";
-import { getBusinessProfile } from "@/lib/business-profile";
+import { getBusinessProfile, getCurrencyOptions } from "@/lib/business-profile";
 import { listClients } from "@/lib/clients";
 import { getInvoice } from "@/lib/invoices";
 import { getInvoiceSettings } from "@/lib/invoice-settings";
@@ -34,7 +34,7 @@ export default async function EditInvoicePage({ params }: PageProps<"/invoices/[
       <EditInvoice
         clients={clients}
         services={services}
-        currency={invoice.currency}
+        currencies={getCurrencyOptions()}
         profile={profile}
         defaultTaxRate={settings.defaultTaxRate}
         number={invoice.number}
@@ -50,6 +50,7 @@ export default async function EditInvoicePage({ params }: PageProps<"/invoices/[
         action={updateInvoice.bind(null, invoice.id)}
         header={{
           clientId: invoice.clientId,
+          currency: invoice.currency,
           issueDate: invoice.issueDate,
           paymentTerms: invoice.paymentTermsDays === null ? "" : String(invoice.paymentTermsDays),
           dueDate: invoice.dueDate,

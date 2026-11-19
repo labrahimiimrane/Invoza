@@ -12,6 +12,7 @@ const { PAYMENT_TERMS_ERROR } = await import("@/lib/invoice-fields");
 const form = (discount: { discountType?: string; discountValue?: string }, unitPrice = "40.00") => {
   const data = new FormData();
   data.set("clientId", "client_1");
+  data.set("currency", "USD");
   data.set("issueDate", "2026-11-19");
   data.set("dueDate", "2026-12-19");
   data.set("notes", "");
@@ -150,5 +151,37 @@ describe("parseInvoiceForm derived due date limits", () => {
     expect(parsed.ok).toBe(false);
     if (parsed.ok) return;
     expect(parsed.result.fieldErrors).toEqual({ paymentTerms: "These terms put the due date past the year 9999" });
+  });
+});
+
+describe("parseInvoiceForm currency", () => {
+  const withCurrency = (currency: string | null) => {
+    const data = form({});
+    if (currency === null) data.delete("currency");
+    else data.set("currency", currency);
+    return data;
+  };
+
+  it("stores a valid ISO 4217 code", () => {
+    const parsed = parseInvoiceForm(withCurrency("EUR"));
+    expect(parsed.ok && parsed.data.currency).toBe("EUR");
+  });
+
+  it.each([["missing", null], ["lowercase", "eur"], ["unknown", "XYZ"], ["two-letter", "US"], ["blank", ""]])(
+    "rejects a %s code on currency",
+    (_label, currency) => {
+      const parsed = parseInvoiceForm(withCurrency(currency));
+      expect(parsed.ok).toBe(false);
+      expect(parsed.ok ? null : parsed.result.fieldErrors?.currency).toBe("Choose a currency");
+    },
+  );
+
+  it("reports a currency error alongside other field errors", () => {
+    const data = withCurrency("XYZ");
+    data.set("issueDate", "not-a-date");
+    const parsed = parseInvoiceForm(data);
+    const errors = parsed.ok ? {} : (parsed.result.fieldErrors ?? {});
+    expect(errors.currency).toBe("Choose a currency");
+    expect(errors.issueDate).toBe("Enter a valid date");
   });
 });

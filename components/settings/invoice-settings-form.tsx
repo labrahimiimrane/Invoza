@@ -82,7 +82,7 @@ export function InvoiceSettingsForm({ settings }: { settings: InvoiceSettingsDTO
         {fieldError("defaultTaxRate")}
       </div>
 
-      <p className="text-sm text-muted-foreground">New invoices use the currency from your business profile above.</p>
+      <p className="text-sm text-muted-foreground">New invoices default to the currency from your business profile above.</p>
 
       <div className="flex items-center gap-3">
         <Button type="submit" disabled={pending}>

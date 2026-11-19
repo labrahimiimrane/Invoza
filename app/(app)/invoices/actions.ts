@@ -68,6 +68,7 @@ async function itemRows(tx: Tx, userId: string, { items, amounts }: ParsedInvoic
 
 const headerData = ({
   clientId,
+  currency,
   issueDate,
   dueDate,
   notes,
@@ -77,6 +78,7 @@ const headerData = ({
   amounts,
 }: ParsedInvoice) => ({
   clientId,
+  currency,
   issueDate,
   dueDate,
   notes,
@@ -102,10 +104,8 @@ export async function createInvoice(
 
   try {
     const invoice = await prisma.$transaction(async (tx) => {
-      const profile = await tx.businessProfile.findUnique({
-        where: { userId },
-        select: { currency: true },
-      });
+      // The currency comes from the form; a profile is still required for the "From" details.
+      const profile = await tx.businessProfile.findUnique({ where: { userId }, select: { id: true } });
       if (!profile) throw new InvoiceInputError({ success: false, error: NO_PROFILE_ERROR });
 
       const client = await snapshotClient(tx, userId, parsed.data.clientId);
@@ -124,7 +124,7 @@ export async function createInvoice(
       const number = formatInvoiceNumber(settings.numberPrefix, settings.nextNumber - 1);
       try {
         return await tx.invoice.create({
-          data: { ...headerData(parsed.data), ...client, userId, number, currency: profile.currency, items: { create: items } },
+          data: { ...headerData(parsed.data), ...client, userId, number, items: { create: items } },
           select: { id: true, number: true, clientName: true, total: true, currency: true },
         });
       } catch (error) {
@@ -170,7 +170,7 @@ export async function updateInvoice(
         current.clientId === parsed.data.clientId ? {} : await snapshotClient(tx, userId, parsed.data.clientId);
       const items = await itemRows(tx, userId, parsed.data);
 
-      // Number, currency and status never change here; the last save wins.
+      // Number and status never change here; the last save wins.
       await tx.invoice.update({
         where: { id, userId },
         data: { ...headerData(parsed.data), ...client, items: { deleteMany: {}, create: items } },

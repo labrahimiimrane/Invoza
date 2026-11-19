@@ -2,7 +2,7 @@
 // the invoice form (a client component) imports it.
 
 // In on-screen order, which the form uses to focus the first invalid field.
-export const INVOICE_FIELDS = ["clientId", "issueDate", "paymentTerms", "dueDate", "notes", "paymentInstructions"] as const;
+export const INVOICE_FIELDS = ["clientId", "currency", "issueDate", "paymentTerms", "dueDate", "notes", "paymentInstructions"] as const;
 export type InvoiceField = (typeof INVOICE_FIELDS)[number];
 export const LINE_FIELDS = ["serviceId", "description", "quantity", "unitPrice", "taxRate"] as const;
 export type LineField = (typeof LINE_FIELDS)[number];

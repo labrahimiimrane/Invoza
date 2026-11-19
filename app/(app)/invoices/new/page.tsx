@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { NewInvoice } from "@/components/invoices/invoice-form";
 import { Button } from "@/components/ui/button";
+import { getCurrencyOptions } from "@/lib/business-profile";
 import { getInvoiceFormData } from "@/lib/invoices";
 
 export const metadata: Metadata = { title: "New invoice - Invoza" };
@@ -47,7 +48,8 @@ export default async function NewInvoicePage() {
         <NewInvoice
           clients={clients}
           services={services}
-          currency={profile.currency}
+          currencies={getCurrencyOptions()}
+          defaultCurrency={profile.currency}
           profile={profile}
           defaultTaxRate={defaultTaxRate}
           today={today}
