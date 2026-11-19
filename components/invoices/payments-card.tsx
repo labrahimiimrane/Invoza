@@ -5,7 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { InvoiceDetail } from "@/lib/invoices";
 import { formatMoney } from "@/lib/money";
-import { PAYMENT_DRAFT_ERROR, paymentMethodLabel } from "@/lib/payment-fields";
+import { PAYMENT_CANCELLED_ERROR, PAYMENT_DRAFT_ERROR, paymentMethodLabel } from "@/lib/payment-fields";
 import { formatDate } from "@/lib/utils";
 
 type Props = {
@@ -80,6 +80,8 @@ export function PaymentsCard({ invoice, today }: Props) {
 
         {invoice.status === "DRAFT" ? (
           <p className="text-sm text-muted-foreground">{PAYMENT_DRAFT_ERROR}</p>
+        ) : invoice.status === "CANCELLED" ? (
+          <p className="text-sm text-muted-foreground">{PAYMENT_CANCELLED_ERROR}</p>
         ) : paidInFull ? (
           <p className="text-sm font-medium">Paid in full.</p>
         ) : (

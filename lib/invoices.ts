@@ -1,6 +1,6 @@
 import { cache } from "react";
 import { z } from "zod";
-import { Prisma, type DiscountType, type InvoiceStatus } from "@/app/generated/prisma/client";
+import { type DiscountType, type InvoiceStatus } from "@/app/generated/prisma/client";
 import { getBusinessProfile, isCurrencyCode } from "@/lib/business-profile";
 import { listClients } from "@/lib/clients";
 import { isValidId } from "@/lib/form";
@@ -22,6 +22,7 @@ import {
   type InvoiceAmounts,
 } from "@/lib/invoice-math";
 import { DECIMAL_2DP, RATE_2DP, isRateInRange } from "@/lib/money";
+import { summarizeInvoiceStats, type InvoiceStats } from "@/lib/invoice-stats";
 import { paymentBalance } from "@/lib/payments";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth-session";
@@ -197,6 +198,8 @@ export type InvoiceListItem = {
   status: InvoiceStatus;
   total: string;
   currency: string;
+  // Sum of the invoice's payments, for deriving its status.
+  paid: string;
 };
 
 export type InvoiceItemDTO = {
@@ -233,7 +236,6 @@ export type InvoiceDetail = InvoiceListItem & {
   taxTotal: string;
   items: InvoiceItemDTO[];
   payments: PaymentDTO[];
-  paid: string;
   balance: string;
 };
 
@@ -251,17 +253,23 @@ const LIST_SELECT = {
   currency: true,
 } as const;
 
-type ListRow = Omit<InvoiceListItem, "issueDate" | "dueDate" | "total"> & {
+// Lists also read payment amounts so each row's status can be derived.
+const LIST_ROW_SELECT = { ...LIST_SELECT, payments: { select: { amount: true } } } as const;
+
+type Money = { toFixed(digits: number): string };
+type ListRow = Omit<InvoiceListItem, "issueDate" | "dueDate" | "total" | "paid"> & {
   issueDate: Date;
   dueDate: Date;
-  total: { toFixed(digits: number): string };
+  total: Money;
+  payments: { amount: Money }[];
 };
 
-const toListItem = (row: ListRow): InvoiceListItem => ({
+const toListItem = ({ payments, ...row }: ListRow): InvoiceListItem => ({
   ...row,
   issueDate: toDateString(row.issueDate),
   dueDate: toDateString(row.dueDate),
   total: row.total.toFixed(2),
+  paid: paymentBalance(row.total.toFixed(2), payments.map((payment) => payment.amount.toFixed(2))).paid,
 });
 
 const NEWEST_FIRST = [{ createdAt: "desc" as const }, { number: "desc" as const }];
@@ -270,60 +278,34 @@ export async function listInvoices(): Promise<InvoiceListItem[]> {
   // Pages are not protected by the (app) layout alone, so every loader checks the
   // session itself.
   const { id: userId } = await requireUser();
-  const rows = await prisma.invoice.findMany({ where: { userId }, orderBy: NEWEST_FIRST, select: LIST_SELECT });
+  const rows = await prisma.invoice.findMany({ where: { userId }, orderBy: NEWEST_FIRST, select: LIST_ROW_SELECT });
   return rows.map(toListItem);
 }
 
 export async function listRecentInvoices(limit: number): Promise<InvoiceListItem[]> {
   const { id: userId } = await requireUser();
-  const rows = await prisma.invoice.findMany({ where: { userId }, orderBy: NEWEST_FIRST, select: LIST_SELECT, take: limit });
+  const rows = await prisma.invoice.findMany({ where: { userId }, orderBy: NEWEST_FIRST, select: LIST_ROW_SELECT, take: limit });
   return rows.map(toListItem);
 }
 
-// One total per currency, never converted. Amounts are fixed 2-decimal strings.
-export type StatGroup = { count: number; totals: { currency: string; amount: string }[] };
-export type InvoiceStats = { outstanding: StatGroup; overdue: StatGroup; paid: StatGroup; draftCount: number };
-
-type Decimal = InstanceType<typeof Prisma.Decimal>;
-
-// Sums stay in Decimal; an empty group's _sum is null and counts as 0.
-function sumByCurrency(rows: { currency: string; count: number; sum: Decimal | null }[]): StatGroup {
-  const byCurrency = new Map<string, Decimal>();
-  let count = 0;
-  for (const row of rows) {
-    count += row.count;
-    byCurrency.set(row.currency, (byCurrency.get(row.currency) ?? new Prisma.Decimal(0)).plus(row.sum ?? 0));
-  }
-  const totals = [...byCurrency]
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([currency, amount]) => ({ currency, amount: amount.toFixed(2) }));
-  return { count, totals };
-}
-
-// Overdue is derived as in lib/invoice-status.ts: unpaid and due before `today`
-// (YYYY-MM-DD, UTC), or a legacy stored OVERDUE. Outstanding includes overdue.
+// Dashboard totals from each invoice's derived status (see lib/invoice-stats.ts).
+// `today` is YYYY-MM-DD, UTC.
 export async function getInvoiceStats(today: string): Promise<InvoiceStats> {
   const { id: userId } = await requireUser();
-  const [byStatus, overdue] = await Promise.all([
-    prisma.invoice.groupBy({ by: ["status", "currency"], where: { userId }, _sum: { total: true }, _count: { _all: true } }),
-    prisma.invoice.groupBy({
-      by: ["currency"],
-      where: { userId, OR: [{ status: "UNPAID", dueDate: { lt: new Date(`${today}T00:00:00Z`) } }, { status: "OVERDUE" }] },
-      _sum: { total: true },
-      _count: { _all: true },
-    }),
-  ]);
-  const rows = (statuses: InvoiceStatus[]) =>
-    byStatus
-      .filter((row) => statuses.includes(row.status))
-      .map((row) => ({ currency: row.currency, count: row._count._all, sum: row._sum.total }));
-
-  return {
-    outstanding: sumByCurrency(rows(["UNPAID", "OVERDUE"])),
-    overdue: sumByCurrency(overdue.map((row) => ({ currency: row.currency, count: row._count._all, sum: row._sum.total }))),
-    paid: sumByCurrency(rows(["PAID"])),
-    draftCount: rows(["DRAFT"]).reduce((total, row) => total + row.count, 0),
-  };
+  const rows = await prisma.invoice.findMany({
+    where: { userId },
+    select: { status: true, currency: true, dueDate: true, total: true, payments: { select: { amount: true } } },
+  });
+  return summarizeInvoiceStats(
+    rows.map((row) => ({
+      status: row.status,
+      currency: row.currency,
+      dueDate: toDateString(row.dueDate),
+      total: row.total.toFixed(2),
+      payments: row.payments.map((payment) => payment.amount.toFixed(2)),
+    })),
+    today,
+  );
 }
 
 // cache() shares one lookup between generateMetadata and the page in a single render.

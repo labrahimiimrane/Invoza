@@ -38,4 +38,5 @@ export const PAYMENT_AMOUNT_ZERO_ERROR = "Enter an amount greater than 0";
 export const PAYMENT_DATE_ERROR = "Enter a valid date";
 export const PAYMENT_METHOD_ERROR = "Choose a payment method";
 export const PAYMENT_DRAFT_ERROR = "Set the status to Unpaid to record payments.";
+export const PAYMENT_CANCELLED_ERROR = "Reopen this invoice to record payments.";
 export const PAYMENT_PAID_IN_FULL_ERROR = "This invoice is already paid in full.";

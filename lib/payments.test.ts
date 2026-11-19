@@ -3,6 +3,7 @@ import {
   PAYMENT_AMOUNT_FORMAT_ERROR,
   PAYMENT_AMOUNT_ZERO_ERROR,
   PAYMENT_DATE_ERROR,
+  PAYMENT_CANCELLED_ERROR,
   PAYMENT_DRAFT_ERROR,
   PAYMENT_METHOD_ERROR,
   PAYMENT_PAID_IN_FULL_ERROR,
@@ -77,9 +78,12 @@ describe("checkNewPayment", () => {
     expect(checkNewPayment({ ...base, status: "DRAFT" })).toEqual({ error: PAYMENT_DRAFT_ERROR });
   });
 
-  it("allows exactly the balance on Unpaid or Paid invoices", () => {
+  it("refuses a Cancelled invoice", () => {
+    expect(checkNewPayment({ ...base, status: "CANCELLED" })).toEqual({ error: PAYMENT_CANCELLED_ERROR });
+  });
+
+  it("allows exactly the balance on an Unpaid invoice", () => {
     expect(checkNewPayment(base)).toBeNull();
-    expect(checkNewPayment({ ...base, status: "PAID" })).toBeNull();
   });
 
   it("refuses one cent over the balance on the amount field", () => {

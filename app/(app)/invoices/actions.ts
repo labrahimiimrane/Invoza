@@ -5,9 +5,9 @@ import { redirect } from "next/navigation";
 import { Prisma } from "@/app/generated/prisma/client";
 import { isValidId } from "@/lib/form";
 import { formatInvoiceNumber, type CreateInvoiceResult, type InvoiceFailure } from "@/lib/invoice-fields";
-import { isStoredStatus, type UpdateStatusResult } from "@/lib/invoice-status";
+import { isSettableStatus, type UpdateStatusResult } from "@/lib/invoice-status";
 import { INVALID_ERROR, parseInvoiceForm, type ParsedInvoice } from "@/lib/invoices";
-import { checkInvoiceEdit, DRAFT_LOCKED_ERROR, paymentBalance } from "@/lib/payments";
+import { CANCEL_LOCKED_ERROR, checkInvoiceEdit, DRAFT_LOCKED_ERROR, paymentBalance } from "@/lib/payments";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth-session";
 
@@ -225,9 +225,10 @@ export async function updateInvoiceStatus(
   formData: FormData,
 ): Promise<UpdateStatusResult> {
   const { id: userId } = await requireUser();
-  // OVERDUE is derived from the due date, so it is never accepted here.
+  // Paid, Partially Paid and Overdue are derived from payments and the due date,
+  // so they are never accepted here.
   const status = formData.get("status");
-  if (!isStoredStatus(status)) return { success: false, error: "Choose Draft, Unpaid or Paid." };
+  if (!isSettableStatus(status)) return { success: false, error: "Choose Draft, Unpaid or Cancelled." };
   if (!isValidId(id)) return { success: false, error: GONE_ERROR };
 
   try {
@@ -236,8 +237,9 @@ export async function updateInvoiceStatus(
       const locked = await tx.$queryRaw<{ id: string }[]>`
         SELECT id FROM "Invoice" WHERE id = ${id} AND "userId" = ${userId} FOR UPDATE`;
       if (locked.length === 0) return GONE_ERROR;
-      if (status === "DRAFT" && (await tx.payment.count({ where: { invoiceId: id, userId } })) > 0) {
-        return DRAFT_LOCKED_ERROR;
+      // Draft and Cancelled invoices never have payments.
+      if (status !== "UNPAID" && (await tx.payment.count({ where: { invoiceId: id, userId } })) > 0) {
+        return status === "DRAFT" ? DRAFT_LOCKED_ERROR : CANCEL_LOCKED_ERROR;
       }
       await tx.invoice.update({ where: { id, userId }, data: { status }, select: { id: true } });
       return null;

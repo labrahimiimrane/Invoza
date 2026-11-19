@@ -4,12 +4,12 @@ import { useActionState } from "react";
 import { SELECT_CLASS } from "@/components/invoices/line-items";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { STATUS_LABELS, STORED_STATUSES, type StoredStatus, type UpdateStatusResult } from "@/lib/invoice-status";
+import { SETTABLE_STATUSES, STATUS_LABELS, type SettableStatus, type UpdateStatusResult } from "@/lib/invoice-status";
 
 type Props = {
   // A server action with the invoice id already bound.
   action: (prevState: UpdateStatusResult | null, formData: FormData) => Promise<UpdateStatusResult>;
-  status: StoredStatus;
+  status: SettableStatus;
   hint?: string;
 };
 
@@ -30,7 +30,7 @@ export function InvoiceStatusForm({ action, status, hint }: Props) {
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy}
         >
-          {STORED_STATUSES.map((value) => (
+          {SETTABLE_STATUSES.map((value) => (
             <option key={value} value={value}>
               {STATUS_LABELS[value]}
             </option>

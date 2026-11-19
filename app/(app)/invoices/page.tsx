@@ -4,7 +4,7 @@ import { FileTextIcon, PlusIcon } from "lucide-react";
 import { StatusBadge } from "@/components/invoices/status-badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { displayStatus, todayUTC } from "@/lib/invoice-status";
+import { deriveStatus, todayUTC } from "@/lib/invoice-status";
 import { listInvoices } from "@/lib/invoices";
 import { formatMoney } from "@/lib/money";
 import { formatDate } from "@/lib/utils";
@@ -74,7 +74,7 @@ export default async function InvoicesPage() {
                   <TableCell>{formatDate(invoice.issueDate)}</TableCell>
                   <TableCell>{formatDate(invoice.dueDate)}</TableCell>
                   <TableCell>
-                    <StatusBadge status={displayStatus(invoice.status, invoice.dueDate, today)} />
+                    <StatusBadge status={deriveStatus({ ...invoice, today })} />
                   </TableCell>
                   <TableCell className="px-4 text-right tabular-nums">
                     {formatMoney(invoice.total, invoice.currency)}

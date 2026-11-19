@@ -12,7 +12,7 @@ import { StatusBadge } from "@/components/invoices/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { getBusinessProfile } from "@/lib/business-profile";
-import { displayStatus, todayUTC } from "@/lib/invoice-status";
+import { deriveStatus, settableStatus, todayUTC } from "@/lib/invoice-status";
 import { paymentTermsLabel } from "@/lib/invoice-fields";
 import { getInvoice } from "@/lib/invoices";
 import { formatDate } from "@/lib/utils";
@@ -28,7 +28,7 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
   if (!invoice) notFound();
   // Read the clock only after the data reads (cacheComponents prerender rule).
   const today = todayUTC();
-  const status = displayStatus(invoice.status, invoice.dueDate, today);
+  const status = deriveStatus({ ...invoice, today });
   const paymentCount = invoice.payments.length;
 
   return (
@@ -70,9 +70,13 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
           <CardContent>
             <InvoiceStatusForm
               action={updateInvoiceStatus.bind(null, invoice.id)}
-              // A legacy stored OVERDUE row starts the picker at Unpaid.
-              status={invoice.status === "OVERDUE" ? "UNPAID" : invoice.status}
-              hint={status === "OVERDUE" ? `Due ${formatDate(invoice.dueDate)}. Overdue while unpaid.` : undefined}
+              // A legacy stored PAID or OVERDUE row starts the picker at Unpaid.
+              status={settableStatus(invoice.status)}
+              hint={
+                status === "OVERDUE"
+                  ? `Due ${formatDate(invoice.dueDate)}. Overdue while a balance remains.`
+                  : "Paid, partially paid and overdue are set automatically from payments and the due date."
+              }
             />
           </CardContent>
         </Card>

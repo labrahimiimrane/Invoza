@@ -8,6 +8,7 @@ import { DECIMAL_2DP, formatMoney } from "@/lib/money";
 import {
   PAYMENT_AMOUNT_FORMAT_ERROR,
   PAYMENT_AMOUNT_ZERO_ERROR,
+  PAYMENT_CANCELLED_ERROR,
   PAYMENT_DATE_ERROR,
   PAYMENT_DRAFT_ERROR,
   PAYMENT_FIELDS,
@@ -62,7 +63,7 @@ export function paymentBalance(total: Amount, amounts: Amount[]): { paid: string
   return { paid: paid.toFixed(2), balance: new Decimal(total).minus(paid).toFixed(2) };
 }
 
-// A new payment must be on a non-Draft invoice and from 0.01 up to the balance due.
+// A new payment must be on a non-Draft, non-Cancelled invoice and from 0.01 up to the balance due.
 export function checkNewPayment(input: {
   status: string;
   amount: string;
@@ -70,6 +71,7 @@ export function checkNewPayment(input: {
   currency: string;
 }): { error: string; field?: "amount" } | null {
   if (input.status === "DRAFT") return { error: PAYMENT_DRAFT_ERROR };
+  if (input.status === "CANCELLED") return { error: PAYMENT_CANCELLED_ERROR };
   const balance = new Decimal(input.balance);
   if (balance.lessThanOrEqualTo(0)) return { error: PAYMENT_PAID_IN_FULL_ERROR };
   if (new Decimal(input.amount).greaterThan(balance)) {
@@ -83,6 +85,7 @@ export function checkNewPayment(input: {
 
 export const CURRENCY_LOCKED_ERROR = "This invoice has payments. Delete them before changing the currency.";
 export const DRAFT_LOCKED_ERROR = "This invoice has payments. Delete them before moving it back to Draft.";
+export const CANCEL_LOCKED_ERROR = "This invoice has payments. Delete them before cancelling it.";
 
 // Once an invoice has payments, an edit may not change its currency or drop its
 // total below what has already been paid.

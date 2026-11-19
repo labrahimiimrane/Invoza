@@ -61,11 +61,15 @@ enum DiscountType {
   PERCENT
 }
 
+// Only DRAFT, UNPAID and CANCELLED are stored. PAID and OVERDUE are legacy
+// values that are never written; Paid, Partially Paid and Overdue are derived
+// in lib/invoice-status.ts.
 enum InvoiceStatus {
   DRAFT
   UNPAID
   PAID
   OVERDUE
+  CANCELLED
 }
 
 model Invoice {

@@ -6,8 +6,9 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { getBusinessProfile } from "@/lib/business-profile";
-import { displayStatus, todayUTC } from "@/lib/invoice-status";
-import { getInvoiceStats, listRecentInvoices, type StatGroup } from "@/lib/invoices";
+import { deriveStatus, todayUTC } from "@/lib/invoice-status";
+import type { StatGroup } from "@/lib/invoice-stats";
+import { getInvoiceStats, listRecentInvoices } from "@/lib/invoices";
 import { formatMoney } from "@/lib/money";
 import { formatDate } from "@/lib/utils";
 
@@ -127,7 +128,7 @@ export default async function DashboardPage() {
                         <TableCell>{invoice.clientName}</TableCell>
                         <TableCell>{formatDate(invoice.dueDate)}</TableCell>
                         <TableCell>
-                          <StatusBadge status={displayStatus(invoice.status, invoice.dueDate, today)} />
+                          <StatusBadge status={deriveStatus({ ...invoice, today })} />
                         </TableCell>
                         <TableCell className="px-4 text-right tabular-nums">
                           {formatMoney(invoice.total, invoice.currency)}
