@@ -7,6 +7,7 @@ import { isValidId } from "@/lib/form";
 import { formatInvoiceNumber, type CreateInvoiceResult, type InvoiceFailure } from "@/lib/invoice-fields";
 import { isStoredStatus, type UpdateStatusResult } from "@/lib/invoice-status";
 import { INVALID_ERROR, parseInvoiceForm, type ParsedInvoice } from "@/lib/invoices";
+import { checkInvoiceEdit, DRAFT_LOCKED_ERROR, paymentBalance } from "@/lib/payments";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth-session";
 
@@ -162,7 +163,7 @@ export async function updateInvoice(
 
   try {
     await prisma.$transaction(async (tx) => {
-      const current = await tx.invoice.findUnique({ where: { id, userId }, select: { clientId: true } });
+      const current = await tx.invoice.findUnique({ where: { id, userId }, select: { clientId: true, currency: true } });
       if (!current) throw new InvoiceInputError({ success: false, error: GONE_ERROR });
 
       // Keep the stored client details unless a different client was picked.
@@ -176,6 +177,18 @@ export async function updateInvoice(
         data: { ...headerData(parsed.data), ...client, items: { deleteMany: {}, create: items } },
         select: { id: true },
       });
+
+      // The update holds the invoice row lock that recordPayment also takes, so the
+      // payments read here can't change before commit. A refusal rolls the edit back.
+      const payments = await tx.payment.findMany({ where: { invoiceId: id, userId }, select: { amount: true } });
+      const problem = checkInvoiceEdit({
+        newTotal: parsed.data.amounts.total,
+        newCurrency: parsed.data.currency,
+        currentCurrency: current.currency,
+        paid: paymentBalance("0", payments.map((payment) => payment.amount.toFixed(2))).paid,
+        hasPayments: payments.length > 0,
+      });
+      if (problem) throw new InvoiceInputError({ success: false, ...problem });
     });
   } catch (error) {
     if (error instanceof InvoiceInputError) return error.result;
@@ -218,8 +231,18 @@ export async function updateInvoiceStatus(
   if (!isValidId(id)) return { success: false, error: GONE_ERROR };
 
   try {
-    const { count } = await prisma.invoice.updateMany({ where: { id, userId }, data: { status } });
-    if (count === 0) return { success: false, error: GONE_ERROR };
+    const problem = await prisma.$transaction(async (tx) => {
+      // Same row lock as recordPayment, so a payment can't land between the check and the update.
+      const locked = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM "Invoice" WHERE id = ${id} AND "userId" = ${userId} FOR UPDATE`;
+      if (locked.length === 0) return GONE_ERROR;
+      if (status === "DRAFT" && (await tx.payment.count({ where: { invoiceId: id, userId } })) > 0) {
+        return DRAFT_LOCKED_ERROR;
+      }
+      await tx.invoice.update({ where: { id, userId }, data: { status }, select: { id: true } });
+      return null;
+    });
+    if (problem) return { success: false, error: problem };
   } catch (error) {
     console.error("Failed to update invoice status", error);
     return { success: false, error: "Couldn't update the status. Try again." };

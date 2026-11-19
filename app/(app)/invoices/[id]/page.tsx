@@ -7,6 +7,7 @@ import { ConfirmDeleteButton } from "@/components/confirm-delete-button";
 import { InvoiceDocument, discountLabel } from "@/components/invoices/invoice-document";
 import { PrintButton } from "@/components/invoices/print-button";
 import { InvoiceStatusForm } from "@/components/invoices/invoice-status-form";
+import { PaymentsCard } from "@/components/invoices/payments-card";
 import { StatusBadge } from "@/components/invoices/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -26,7 +27,9 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
   const [invoice, profile] = await Promise.all([getInvoice(id), getBusinessProfile()]);
   if (!invoice) notFound();
   // Read the clock only after the data reads (cacheComponents prerender rule).
-  const status = displayStatus(invoice.status, invoice.dueDate, todayUTC());
+  const today = todayUTC();
+  const status = displayStatus(invoice.status, invoice.dueDate, today);
+  const paymentCount = invoice.payments.length;
 
   return (
     <div className="mx-auto w-full max-w-5xl px-4 py-8 md:px-8 print:max-w-none print:p-0">
@@ -52,7 +55,11 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
           <ConfirmDeleteButton
             action={deleteInvoice.bind(null, invoice.id)}
             title={`Delete invoice ${invoice.number}?`}
-            description={"This permanently removes the invoice and its line items. This can't be undone."}
+            description={
+              paymentCount === 0
+                ? "This permanently removes the invoice and its line items. This can't be undone."
+                : `This permanently removes the invoice, its line items and its ${paymentCount} ${paymentCount === 1 ? "payment" : "payments"}. This can't be undone.`
+            }
             confirmLabel="Delete invoice"
           />
         </div>
@@ -69,6 +76,8 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
             />
           </CardContent>
         </Card>
+
+        <PaymentsCard invoice={invoice} today={today} />
 
         <InvoiceDocument
           data={{

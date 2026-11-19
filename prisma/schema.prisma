@@ -95,6 +95,7 @@ model Invoice {
   taxTotal             Decimal       @db.Decimal(12, 2)
   total                Decimal       @db.Decimal(12, 2)
   items                InvoiceItem[]
+  payments             Payment[]
   createdAt            DateTime      @default(now())
   updatedAt            DateTime      @updatedAt
 
@@ -122,6 +123,27 @@ model InvoiceItem {
 }
 
 // One row per user, created when they first save settings or an invoice.
+// A recorded payment (money received outside the app; nothing is processed).
+// Deleting the invoice deletes its payments.
+model Payment {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  invoiceId   String
+  invoice     Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  // Greater than 0 and never more than the balance due, checked in recordPayment.
+  amount      Decimal  @db.Decimal(12, 2)
+  paymentDate DateTime @db.Date
+  // One of PAYMENT_METHODS in lib/payment-fields.ts.
+  method      String
+  reference   String?
+  notes       String?
+  createdAt   DateTime @default(now())
+
+  @@index([userId])
+  @@index([invoiceId])
+}
+
 model InvoiceSettings {
   id             String   @id @default(cuid())
   userId         String   @unique
@@ -148,6 +170,7 @@ model User {
   clients         Client[]
   services        Service[]
   invoices        Invoice[]
+  payments        Payment[]
   createdAt       DateTime         @default(now())
   updatedAt       DateTime         @updatedAt
 

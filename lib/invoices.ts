@@ -22,6 +22,7 @@ import {
   type InvoiceAmounts,
 } from "@/lib/invoice-math";
 import { DECIMAL_2DP, RATE_2DP, isRateInRange } from "@/lib/money";
+import { paymentBalance } from "@/lib/payments";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth-session";
 import { getInvoiceSettings } from "@/lib/invoice-settings";
@@ -209,6 +210,15 @@ export type InvoiceItemDTO = {
   discountAllocation: string;
 };
 
+export type PaymentDTO = {
+  id: string;
+  amount: string;
+  paymentDate: string;
+  method: string;
+  reference: string | null;
+  notes: string | null;
+};
+
 export type InvoiceDetail = InvoiceListItem & {
   clientId: string;
   clientEmail: string | null;
@@ -222,6 +232,9 @@ export type InvoiceDetail = InvoiceListItem & {
   discountTotal: string;
   taxTotal: string;
   items: InvoiceItemDTO[];
+  payments: PaymentDTO[];
+  paid: string;
+  balance: string;
 };
 
 const toDateString = (date: Date) => date.toISOString().slice(0, 10);
@@ -344,10 +357,15 @@ export const getInvoice = cache(async (id: string): Promise<InvoiceDetail | null
           discountAllocation: true,
         },
       },
+      payments: {
+        orderBy: [{ paymentDate: "asc" }, { createdAt: "asc" }],
+        select: { id: true, amount: true, paymentDate: true, method: true, reference: true, notes: true },
+      },
     },
   });
   if (!row) return null;
   return {
+    ...paymentBalance(row.total.toFixed(2), row.payments.map((payment) => payment.amount.toFixed(2))),
     ...row,
     issueDate: toDateString(row.issueDate),
     dueDate: toDateString(row.dueDate),
@@ -363,6 +381,11 @@ export const getInvoice = cache(async (id: string): Promise<InvoiceDetail | null
       taxRate: item.taxRate.toFixed(2),
       lineTotal: item.lineTotal.toFixed(2),
       discountAllocation: item.discountAllocation.toFixed(2),
+    })),
+    payments: row.payments.map((payment) => ({
+      ...payment,
+      amount: payment.amount.toFixed(2),
+      paymentDate: toDateString(payment.paymentDate),
     })),
   };
 });
