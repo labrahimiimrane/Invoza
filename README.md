@@ -13,6 +13,32 @@ Create a `.env` file with:
 No email provider is configured yet: in development, password reset links are
 printed to the dev server console.
 
+## Deploying auth and data ownership
+
+Every record belongs to a user. The migration
+`prisma/migrations/20261119124208_user_ownership` assigns all existing records
+to the only registered account, so it needs exactly one account to exist when
+there is existing data. Deploy a database that already holds data in this order:
+
+1. Turn on Vercel Deployment Protection, so only you can reach the app while
+   registration is open and data is still shared.
+2. Deploy the user-authentication commit on its own (it adds the auth tables),
+   with `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL` (the https origin) set in
+   Vercel.
+3. Register the owner account in production. It must be the only account.
+4. Deploy the data-ownership commit. `prisma migrate deploy` assigns every
+   existing record to that account.
+5. Turn Deployment Protection off.
+
+If the migration stops with "Cannot assign existing Invoza data", nothing was
+changed: the check runs first and the migration is one transaction. Make sure
+exactly one account exists, then mark the failed attempt as rolled back and
+deploy again:
+
+```bash
+npx prisma migrate resolve --rolled-back 20261119124208_user_ownership --config prisma7.config.ts
+```
+
 First, run the development server:
 
 ```bash

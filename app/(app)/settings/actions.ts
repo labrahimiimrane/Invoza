@@ -4,7 +4,6 @@ import { revalidatePath } from "next/cache";
 import { formatInvoiceNumber } from "@/lib/invoice-fields";
 import {
   INVOICE_SETTINGS_FIELDS,
-  INVOICE_SETTINGS_ID,
   SETTINGS_SELECT,
   highestUsedNumber,
   invoiceSettingsSchema,
@@ -15,7 +14,6 @@ import { parseForm } from "@/lib/form";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth-session";
 import {
-  BUSINESS_PROFILE_ID,
   PROFILE_FIELDS,
   businessProfileSchema,
   type ProfileField,
@@ -26,7 +24,7 @@ export async function saveBusinessProfile(
   _prevState: SaveBusinessProfileResult | null,
   formData: FormData,
 ): Promise<SaveBusinessProfileResult> {
-  await requireUser();
+  const { id: userId } = await requireUser();
   const values = Object.fromEntries(
     PROFILE_FIELDS.map((field) => {
       const value = formData.get(field);
@@ -46,8 +44,8 @@ export async function saveBusinessProfile(
 
   try {
     const data = await prisma.businessProfile.upsert({
-      where: { id: BUSINESS_PROFILE_ID },
-      create: { id: BUSINESS_PROFILE_ID, ...parsed.data },
+      where: { userId },
+      create: { userId, ...parsed.data },
       update: parsed.data,
       select: { name: true, email: true, phone: true, address: true, currency: true },
     });
@@ -66,7 +64,7 @@ export async function saveInvoiceSettings(
   _prevState: SaveInvoiceSettingsResult | null,
   formData: FormData,
 ): Promise<SaveInvoiceSettingsResult> {
-  await requireUser();
+  const { id: userId } = await requireUser();
   const parsed = parseForm(invoiceSettingsSchema, INVOICE_SETTINGS_FIELDS, formData);
   if (!parsed.ok) {
     return { success: false, error: "Please fix the highlighted fields.", fieldErrors: parsed.fieldErrors, values: parsed.values };
@@ -76,15 +74,16 @@ export async function saveInvoiceSettings(
   try {
     const row = await prisma.$transaction(async (tx) => {
       // The next number must not reuse one already issued with this prefix.
-      const max = await highestUsedNumber(numberPrefix, tx);
+      const max = await highestUsedNumber(userId, numberPrefix, tx);
       if (nextNumber <= max) {
         throw new NumberingError(
           `Must be greater than ${max}: ${formatInvoiceNumber(numberPrefix, max)} already exists.`,
         );
       }
-      return tx.invoiceSettings.update({
-        where: { id: INVOICE_SETTINGS_ID },
-        data: { numberPrefix, nextNumber, defaultTaxRate },
+      return tx.invoiceSettings.upsert({
+        where: { userId },
+        create: { userId, numberPrefix, nextNumber, defaultTaxRate },
+        update: { numberPrefix, nextNumber, defaultTaxRate },
         select: SETTINGS_SELECT,
       });
     });

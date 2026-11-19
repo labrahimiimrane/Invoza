@@ -4,8 +4,8 @@ import { RATE_2DP, isRateInRange } from "@/lib/money";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth-session";
 
-// The MVP has exactly one invoice settings row; the invoices migration inserts it.
-export const INVOICE_SETTINGS_ID = "default";
+// Shown until a user first saves settings or an invoice, which creates their row.
+export const DEFAULT_INVOICE_SETTINGS: InvoiceSettingsDTO = { numberPrefix: "INV-", nextNumber: 1, defaultTaxRate: null };
 
 export const INVOICE_SETTINGS_FIELDS = ["numberPrefix", "nextNumber", "defaultTaxRate"] as const;
 export type InvoiceSettingsField = (typeof INVOICE_SETTINGS_FIELDS)[number];
@@ -59,15 +59,20 @@ export function toInvoiceSettingsDTO(row: {
 export async function getInvoiceSettings(): Promise<InvoiceSettingsDTO> {
   // Pages are not protected by the (app) layout alone, so every loader checks the
   // session itself.
-  await requireUser();
-  const row = await prisma.invoiceSettings.findUniqueOrThrow({ where: { id: INVOICE_SETTINGS_ID }, select: SETTINGS_SELECT });
-  return toInvoiceSettingsDTO(row);
+  const { id: userId } = await requireUser();
+  // Rendering never writes: a user without a row sees the defaults.
+  const row = await prisma.invoiceSettings.findUnique({ where: { userId }, select: SETTINGS_SELECT });
+  return row ? toInvoiceSettingsDTO(row) : DEFAULT_INVOICE_SETTINGS;
 }
 
-// The largest n such that some invoice number is exactly `prefix` followed by
-// digits that parse to n; 0 when there is none. Other numbering schemes are ignored.
-export async function highestUsedNumber(prefix: string, db: Prisma.TransactionClient = prisma): Promise<number> {
-  const rows = await db.invoice.findMany({ where: { number: { startsWith: prefix } }, select: { number: true } });
+// The largest n such that one of the user's invoice numbers is exactly `prefix`
+// followed by digits that parse to n; 0 when there is none. Other numbering schemes are ignored.
+export async function highestUsedNumber(
+  userId: string,
+  prefix: string,
+  db: Prisma.TransactionClient = prisma,
+): Promise<number> {
+  const rows = await db.invoice.findMany({ where: { userId, number: { startsWith: prefix } }, select: { number: true } });
   let max = 0;
   for (const { number } of rows) {
     const rest = number.slice(prefix.length);

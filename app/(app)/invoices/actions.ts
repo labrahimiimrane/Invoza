@@ -2,11 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { BUSINESS_PROFILE_ID } from "@/lib/business-profile";
 import { Prisma } from "@/app/generated/prisma/client";
 import { isValidId } from "@/lib/form";
 import { formatInvoiceNumber, type CreateInvoiceResult, type InvoiceFailure } from "@/lib/invoice-fields";
-import { INVOICE_SETTINGS_ID } from "@/lib/invoice-settings";
 import { isStoredStatus, type UpdateStatusResult } from "@/lib/invoice-status";
 import { INVALID_ERROR, parseInvoiceForm, type ParsedInvoice } from "@/lib/invoices";
 import { prisma } from "@/lib/prisma";
@@ -26,9 +24,10 @@ class InvoiceInputError extends Error {
 }
 
 // Copies the client's details onto the invoice so later client edits don't change it.
-async function snapshotClient(tx: Tx, clientId: string) {
+// Another user's client is treated exactly like a deleted one.
+async function snapshotClient(tx: Tx, userId: string, clientId: string) {
   const client = await tx.client.findUnique({
-    where: { id: clientId },
+    where: { id: clientId, userId },
     select: { name: true, companyName: true, email: true, billingAddress: true },
   });
   if (!client) {
@@ -46,13 +45,14 @@ async function snapshotClient(tx: Tx, clientId: string) {
   };
 }
 
-// serviceId is provenance only: a service deleted meanwhile just becomes null.
-async function itemRows(tx: Tx, { items, amounts }: ParsedInvoice) {
+// serviceId is provenance only: a service deleted meanwhile, or one the user
+// doesn't own, just becomes null.
+async function itemRows(tx: Tx, userId: string, { items, amounts }: ParsedInvoice) {
   const requested = [...new Set(items.flatMap((item) => (item.serviceId ? [item.serviceId] : [])))];
   const existing = new Set(
     requested.length === 0
       ? []
-      : (await tx.service.findMany({ where: { id: { in: requested } }, select: { id: true } })).map((s) => s.id),
+      : (await tx.service.findMany({ where: { id: { in: requested }, userId }, select: { id: true } })).map((s) => s.id),
   );
   return items.map((item, position) => ({
     serviceId: item.serviceId && existing.has(item.serviceId) ? item.serviceId : null,
@@ -79,33 +79,35 @@ export async function createInvoice(
   _prevState: CreateInvoiceResult | null,
   formData: FormData,
 ): Promise<CreateInvoiceResult> {
-  await requireUser();
+  const { id: userId } = await requireUser();
   const parsed = parseInvoiceForm(formData);
   if (!parsed.ok) return parsed.result;
 
   try {
     const invoice = await prisma.$transaction(async (tx) => {
       const profile = await tx.businessProfile.findUnique({
-        where: { id: BUSINESS_PROFILE_ID },
+        where: { userId },
         select: { currency: true },
       });
       if (!profile) throw new InvoiceInputError({ success: false, error: NO_PROFILE_ERROR });
 
-      const client = await snapshotClient(tx, parsed.data.clientId);
-      const items = await itemRows(tx, parsed.data);
+      const client = await snapshotClient(tx, userId, parsed.data.clientId);
+      const items = await itemRows(tx, userId, parsed.data);
 
       // Taking the number last means an invalid save never consumes one; the row
-      // lock taken by this UPDATE serialises concurrent saves.
-      const settings = await tx.invoiceSettings.update({
-        where: { id: INVOICE_SETTINGS_ID },
-        data: { nextNumber: { increment: 1 } },
+      // lock taken by this upsert serialises concurrent saves. A user's first
+      // invoice creates their settings row with the defaults and takes number 1.
+      const settings = await tx.invoiceSettings.upsert({
+        where: { userId },
+        create: { userId, nextNumber: 2 },
+        update: { nextNumber: { increment: 1 } },
         select: { numberPrefix: true, nextNumber: true },
       });
 
       const number = formatInvoiceNumber(settings.numberPrefix, settings.nextNumber - 1);
       try {
         return await tx.invoice.create({
-          data: { ...headerData(parsed.data), ...client, number, currency: profile.currency, items: { create: items } },
+          data: { ...headerData(parsed.data), ...client, userId, number, currency: profile.currency, items: { create: items } },
           select: { id: true, number: true, clientName: true, total: true, currency: true },
         });
       } catch (error) {
@@ -136,24 +138,24 @@ export async function updateInvoice(
   _prevState: unknown,
   formData: FormData,
 ): Promise<InvoiceFailure> {
-  await requireUser();
+  const { id: userId } = await requireUser();
   const parsed = parseInvoiceForm(formData);
   if (!parsed.ok) return parsed.result;
   if (!isValidId(id)) return { success: false, error: GONE_ERROR };
 
   try {
     await prisma.$transaction(async (tx) => {
-      const current = await tx.invoice.findUnique({ where: { id }, select: { clientId: true } });
+      const current = await tx.invoice.findUnique({ where: { id, userId }, select: { clientId: true } });
       if (!current) throw new InvoiceInputError({ success: false, error: GONE_ERROR });
 
       // Keep the stored client details unless a different client was picked.
       const client =
-        current.clientId === parsed.data.clientId ? {} : await snapshotClient(tx, parsed.data.clientId);
-      const items = await itemRows(tx, parsed.data);
+        current.clientId === parsed.data.clientId ? {} : await snapshotClient(tx, userId, parsed.data.clientId);
+      const items = await itemRows(tx, userId, parsed.data);
 
       // Number, currency and status never change here; the last save wins.
       await tx.invoice.update({
-        where: { id },
+        where: { id, userId },
         data: { ...headerData(parsed.data), ...client, items: { deleteMany: {}, create: items } },
         select: { id: true },
       });
@@ -170,12 +172,12 @@ export async function updateInvoice(
 }
 
 export async function deleteInvoice(id: string): Promise<InvoiceFailure> {
-  await requireUser();
+  const { id: userId } = await requireUser();
   // Deleting is idempotent: a missing or already-deleted invoice counts as success.
   // Line items cascade; numbers are never reused because nextNumber only increments.
   if (isValidId(id)) {
     try {
-      await prisma.invoice.deleteMany({ where: { id } });
+      await prisma.invoice.deleteMany({ where: { id, userId } });
     } catch (error) {
       console.error("Failed to delete invoice", error);
       return { success: false, error: "Couldn't delete the invoice. Try again." };
@@ -192,14 +194,14 @@ export async function updateInvoiceStatus(
   _prevState: unknown,
   formData: FormData,
 ): Promise<UpdateStatusResult> {
-  await requireUser();
+  const { id: userId } = await requireUser();
   // OVERDUE is derived from the due date, so it is never accepted here.
   const status = formData.get("status");
   if (!isStoredStatus(status)) return { success: false, error: "Choose Draft, Unpaid or Paid." };
   if (!isValidId(id)) return { success: false, error: GONE_ERROR };
 
   try {
-    const { count } = await prisma.invoice.updateMany({ where: { id }, data: { status } });
+    const { count } = await prisma.invoice.updateMany({ where: { id, userId }, data: { status } });
     if (count === 0) return { success: false, error: GONE_ERROR };
   } catch (error) {
     console.error("Failed to update invoice status", error);

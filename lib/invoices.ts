@@ -209,14 +209,14 @@ const NEWEST_FIRST = [{ createdAt: "desc" as const }, { number: "desc" as const 
 export async function listInvoices(): Promise<InvoiceListItem[]> {
   // Pages are not protected by the (app) layout alone, so every loader checks the
   // session itself.
-  await requireUser();
-  const rows = await prisma.invoice.findMany({ orderBy: NEWEST_FIRST, select: LIST_SELECT });
+  const { id: userId } = await requireUser();
+  const rows = await prisma.invoice.findMany({ where: { userId }, orderBy: NEWEST_FIRST, select: LIST_SELECT });
   return rows.map(toListItem);
 }
 
 export async function listRecentInvoices(limit: number): Promise<InvoiceListItem[]> {
-  await requireUser();
-  const rows = await prisma.invoice.findMany({ orderBy: NEWEST_FIRST, select: LIST_SELECT, take: limit });
+  const { id: userId } = await requireUser();
+  const rows = await prisma.invoice.findMany({ where: { userId }, orderBy: NEWEST_FIRST, select: LIST_SELECT, take: limit });
   return rows.map(toListItem);
 }
 
@@ -243,12 +243,12 @@ function sumByCurrency(rows: { currency: string; count: number; sum: Decimal | n
 // Overdue is derived as in lib/invoice-status.ts: unpaid and due before `today`
 // (YYYY-MM-DD, UTC), or a legacy stored OVERDUE. Outstanding includes overdue.
 export async function getInvoiceStats(today: string): Promise<InvoiceStats> {
-  await requireUser();
+  const { id: userId } = await requireUser();
   const [byStatus, overdue] = await Promise.all([
-    prisma.invoice.groupBy({ by: ["status", "currency"], _sum: { total: true }, _count: { _all: true } }),
+    prisma.invoice.groupBy({ by: ["status", "currency"], where: { userId }, _sum: { total: true }, _count: { _all: true } }),
     prisma.invoice.groupBy({
       by: ["currency"],
-      where: { OR: [{ status: "UNPAID", dueDate: { lt: new Date(`${today}T00:00:00Z`) } }, { status: "OVERDUE" }] },
+      where: { userId, OR: [{ status: "UNPAID", dueDate: { lt: new Date(`${today}T00:00:00Z`) } }, { status: "OVERDUE" }] },
       _sum: { total: true },
       _count: { _all: true },
     }),
@@ -268,9 +268,9 @@ export async function getInvoiceStats(today: string): Promise<InvoiceStats> {
 
 // cache() shares one lookup between generateMetadata and the page in a single render.
 export const getInvoice = cache(async (id: string): Promise<InvoiceDetail | null> => {
-  await requireUser();
+  const { id: userId } = await requireUser();
   const row = await prisma.invoice.findUnique({
-    where: { id },
+    where: { id, userId },
     select: {
       ...LIST_SELECT,
       clientId: true,

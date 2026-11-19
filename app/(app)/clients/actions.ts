@@ -21,13 +21,13 @@ export async function createClient(
   _prevState: ClientFormResult | null,
   formData: FormData,
 ): Promise<ClientFormResult> {
-  await requireUser();
+  const { id: userId } = await requireUser();
   const parsed = parseForm(clientSchema, CLIENT_FIELDS, formData);
   if (!parsed.ok) return { success: false, error: INVALID_ERROR, fieldErrors: parsed.fieldErrors, values: parsed.values };
 
   let id: string;
   try {
-    ({ id } = await prisma.client.create({ data: parsed.data, select: { id: true } }));
+    ({ id } = await prisma.client.create({ data: { ...parsed.data, userId }, select: { id: true } }));
   } catch (error) {
     console.error("Failed to create client", error);
     return { success: false, error: SAVE_ERROR, values: parsed.values };
@@ -42,13 +42,13 @@ export async function updateClient(
   _prevState: ClientFormResult | null,
   formData: FormData,
 ): Promise<ClientFormResult> {
-  await requireUser();
+  const { id: userId } = await requireUser();
   const parsed = parseForm(clientSchema, CLIENT_FIELDS, formData);
   if (!parsed.ok) return { success: false, error: INVALID_ERROR, fieldErrors: parsed.fieldErrors, values: parsed.values };
   if (!isValidId(id)) return { success: false, error: GONE_ERROR, values: parsed.values };
 
   try {
-    const { count } = await prisma.client.updateMany({ where: { id }, data: parsed.data });
+    const { count } = await prisma.client.updateMany({ where: { id, userId }, data: parsed.data });
     if (count === 0) return { success: false, error: GONE_ERROR, values: parsed.values };
   } catch (error) {
     console.error("Failed to update client", error);
@@ -61,11 +61,11 @@ export async function updateClient(
 }
 
 export async function deleteClient(id: string): Promise<DeleteClientResult> {
-  await requireUser();
+  const { id: userId } = await requireUser();
   // Deleting is idempotent: a missing or already-deleted client counts as success.
   if (isValidId(id)) {
     try {
-      await prisma.client.deleteMany({ where: { id } });
+      await prisma.client.deleteMany({ where: { id, userId } });
     } catch (error) {
       // Invoices reference clients with onDelete: Restrict, so Postgres refuses the delete.
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003") {
