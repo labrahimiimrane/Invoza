@@ -37,10 +37,12 @@ prefix, a command runs against your dev database.
      origin) in Vercel.
    - Copy the production database's **direct (non-pooler)** Neon connection
      string, and keep it only in this terminal session. Never write it to
-     `.env`:
+     `.env`. Run this, paste the URL at the silent prompt, and press Enter.
+     Nothing is shown, and the URL doesn't go into your shell history (works
+     in zsh and bash):
 
      ```bash
-     export PROD_DATABASE_URL='postgresql://...'
+     read -rs PROD_DATABASE_URL && export PROD_DATABASE_URL
      ```
 
 2. **Apply only the auth migration.** Check out the user-authentication commit
@@ -74,21 +76,45 @@ prefix, a command runs against your dev database.
    DATABASE_URL="$PROD_DATABASE_URL" npx prisma studio --config prisma7.config.ts
    ```
 
-5. **Apply the ownership migration.** This assigns every existing record to
-   that account.
+5. **Build, then apply the ownership migration.** Switch back to `main` and
+   build it first. This uses your dev database from `.env`, like any normal
+   build, so leave off the prefix. Only continue if the build succeeds: a
+   failure caught here leaves the old public site working fully.
 
    ```bash
    git switch main
    npx prisma generate --config prisma7.config.ts
+   npm run build
+   ```
+
+   Then apply the migration, which assigns every existing record to that
+   account:
+
+   ```bash
    DATABASE_URL="$PROD_DATABASE_URL" npx prisma migrate deploy --config prisma7.config.ts
    ```
 
-6. **Push straight away.** The old public code can't create new records once
-   `userId` is required, so don't leave a gap after step 5:
+6. **Push straight away, then check the deployment.** The old public code
+   can't create new records once `userId` is required, so don't leave a gap
+   after step 5.
+   - Before pushing, confirm in the Vercel project settings that the Git
+     production branch is `main`, so this push deploys production.
+   - Push:
 
-   ```bash
-   git push origin main
-   ```
+     ```bash
+     git push origin main
+     ```
+
+   - Watch the production deployment in the Vercel dashboard until it is
+     **Ready**.
+   - Sign in at the production URL with the owner account, and confirm that
+     your existing clients and invoices appear.
+
+   If the deployment fails, do **not** roll back the migration. Fix the cause,
+   such as a missing `BETTER_AUTH_SECRET` or `BETTER_AUTH_URL`, or a build
+   error, then redeploy from the Vercel dashboard or push the fix. Until the
+   new deployment is live, the old site can still show data but can't create
+   records.
 
 7. **Clean up.** Remove the connection string from your session:
 
