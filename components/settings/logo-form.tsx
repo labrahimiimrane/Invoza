@@ -94,7 +94,7 @@ export function LogoForm({ logoUrl }: Props) {
       {logoUrl && (
         <form action={formAction} onSubmit={() => setSubmitting("remove")}>
           <input type="hidden" name="intent" value="remove" />
-          <Button type="submit" variant="ghost" disabled={pending}>
+          <Button type="submit" variant="destructive" disabled={pending}>
             {pending && submitting === "remove" ? "Removing..." : "Remove logo"}
           </Button>
         </form>
