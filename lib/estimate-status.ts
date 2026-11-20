@@ -33,3 +33,20 @@ export function deriveEstimateStatus(input: {
   const open = input.status === "DRAFT" || input.status === "SENT";
   return open && input.expiryDate < input.today ? "EXPIRED" : input.status;
 }
+
+export type LinkedInvoice = { id: string; number: string };
+
+export type EstimateConversionBlock =
+  | { reason: "NOT_ACCEPTED" }
+  | { reason: "CONVERTED"; invoice: LinkedInvoice };
+
+// Only an Accepted estimate with no linked invoice can be converted. Accepted is
+// never Expired, so the stored status is enough. Null means it can be converted.
+export function estimateConversionBlock(input: {
+  status: SettableEstimateStatus;
+  invoice: LinkedInvoice | null;
+}): EstimateConversionBlock | null {
+  if (input.invoice) return { reason: "CONVERTED", invoice: input.invoice };
+  if (input.status !== "ACCEPTED") return { reason: "NOT_ACCEPTED" };
+  return null;
+}

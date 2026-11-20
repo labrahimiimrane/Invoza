@@ -72,6 +72,8 @@ type FormProps = SharedProps & {
   anotherHref?: string;
   number?: string;
   savedClient?: SavedClient;
+  // Set when converting an estimate; the server links the new invoice to it.
+  sourceEstimateId?: string;
 };
 
 // Remounting the form (new key) is how "Create another invoice" resets every
@@ -89,6 +91,7 @@ export function NewInvoice({
   // Settings defaults for a blank invoice; a duplicate (`initial`) keeps its copied values.
   headerDefaults: Parameters<typeof blankInvoiceHeader>[2];
   initial?: InvoiceFormValues;
+  sourceEstimateId?: string;
 }) {
   // `today` (YYYY-MM-DD) is passed in so the default date is a test seam.
   const [formKey, setFormKey] = useState(0);
@@ -162,6 +165,7 @@ function InvoiceForm({
   anotherHref,
   number,
   savedClient,
+  sourceEstimateId,
   profile,
   defaultTaxRate,
   footerText,
@@ -283,6 +287,7 @@ function InvoiceForm({
     formData.set("dueDate", dueDate);
     for (const field of DISCOUNT_FIELDS) formData.set(field, discount[field]);
     formData.set("items", JSON.stringify(lines));
+    if (sourceEstimateId) formData.set("sourceEstimateId", sourceEstimateId);
     startTransition(() => formAction(formData));
   };
 

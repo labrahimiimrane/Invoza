@@ -42,6 +42,7 @@ const source = (overrides: Partial<InvoiceDetail> = {}): InvoiceDetail => ({
   total: "99.00",
   paid: "99.00",
   balance: "0.00",
+  sourceEstimate: null,
   items: [item()],
   payments: [{ id: "pay_1", amount: "99.00", paymentDate: "2026-01-10", method: "Bank", reference: null, notes: null }],
   ...overrides,

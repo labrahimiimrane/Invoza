@@ -113,6 +113,10 @@ model Invoice {
   total                Decimal       @db.Decimal(12, 2)
   items                InvoiceItem[]
   payments             Payment[]
+  // The estimate this invoice was converted from. Set only on create, from an
+  // Accepted estimate; one invoice per estimate. Deleting the estimate keeps the invoice.
+  sourceEstimateId     String?       @unique
+  sourceEstimate       Estimate?     @relation(fields: [sourceEstimateId], references: [id], onDelete: SetNull)
   createdAt            DateTime      @default(now())
   updatedAt            DateTime      @updatedAt
 
@@ -195,6 +199,7 @@ model Estimate {
   taxTotal             Decimal        @db.Decimal(12, 2)
   total                Decimal        @db.Decimal(12, 2)
   items                EstimateItem[]
+  invoice              Invoice?
   createdAt            DateTime       @default(now())
   updatedAt            DateTime       @updatedAt
 

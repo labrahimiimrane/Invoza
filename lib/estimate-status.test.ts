@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { SETTABLE_ESTIMATE_STATUSES, deriveEstimateStatus, isSettableEstimateStatus } from "@/lib/estimate-status";
+import {
+  SETTABLE_ESTIMATE_STATUSES,
+  deriveEstimateStatus,
+  estimateConversionBlock,
+  isSettableEstimateStatus,
+} from "@/lib/estimate-status";
 
 const TODAY = "2026-11-19";
 
@@ -24,5 +29,25 @@ describe("isSettableEstimateStatus", () => {
   it("accepts only the four stored statuses", () => {
     for (const status of SETTABLE_ESTIMATE_STATUSES) expect(isSettableEstimateStatus(status)).toBe(true);
     for (const value of ["EXPIRED", "PAID", "draft", "", null, 1]) expect(isSettableEstimateStatus(value)).toBe(false);
+  });
+});
+
+describe("estimateConversionBlock", () => {
+  const invoice = { id: "inv_1", number: "INV-0007" };
+
+  it("allows an Accepted estimate with no linked invoice", () => {
+    expect(estimateConversionBlock({ status: "ACCEPTED", invoice: null })).toBeNull();
+  });
+
+  it("blocks Draft, Sent and Declined estimates", () => {
+    for (const status of ["DRAFT", "SENT", "DECLINED"] as const) {
+      expect(estimateConversionBlock({ status, invoice: null })).toEqual({ reason: "NOT_ACCEPTED" });
+    }
+  });
+
+  it("blocks an estimate that already has a linked invoice, whatever its status", () => {
+    for (const status of SETTABLE_ESTIMATE_STATUSES) {
+      expect(estimateConversionBlock({ status, invoice })).toEqual({ reason: "CONVERTED", invoice });
+    }
   });
 });

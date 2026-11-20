@@ -44,6 +44,14 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
           <div className="mt-2">
             <StatusBadge status={status} />
           </div>
+          {invoice.sourceEstimate && (
+            <p className="mt-2 text-sm text-muted-foreground">
+              From estimate{" "}
+              <Link href={`/estimates/${invoice.sourceEstimate.id}`} className="font-medium text-foreground underline underline-offset-4">
+                {invoice.sourceEstimate.number}
+              </Link>
+            </p>
+          )}
         </div>
         <div className="flex flex-wrap gap-2">
           <PrintButton />

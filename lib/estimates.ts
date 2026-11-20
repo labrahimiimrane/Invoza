@@ -9,6 +9,7 @@ import {
   type EstimateFailure,
   type EstimateField,
 } from "@/lib/estimate-fields";
+import type { LinkedInvoice } from "@/lib/estimate-status";
 import { isValidId } from "@/lib/form";
 import type { DiscountField, LineField } from "@/lib/invoice-fields";
 import type { DiscountInput, InvoiceAmounts } from "@/lib/invoice-math";
@@ -120,6 +121,8 @@ export type EstimateDetail = EstimateListItem & {
   discountTotal: string;
   taxTotal: string;
   items: EstimateItemDTO[];
+  // The invoice converted from this estimate, if one still exists.
+  invoice: LinkedInvoice | null;
 };
 
 export type EstimateFormValues = {
@@ -190,6 +193,7 @@ export const getEstimate = cache(async (id: string): Promise<EstimateDetail | nu
           discountAllocation: true,
         },
       },
+      invoice: { select: { id: true, number: true } },
     },
   });
   if (!row) return null;

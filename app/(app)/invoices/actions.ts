@@ -6,6 +6,7 @@ import { Prisma } from "@/app/generated/prisma/client";
 import { isValidId } from "@/lib/form";
 import { formatInvoiceNumber, type CreateInvoiceResult, type InvoiceFailure } from "@/lib/invoice-fields";
 import { isSettableStatus, type UpdateStatusResult } from "@/lib/invoice-status";
+import { estimateConversionBlock } from "@/lib/estimate-status";
 import { INVALID_ERROR, parseInvoiceForm, type ParsedInvoice } from "@/lib/invoices";
 import { CANCEL_LOCKED_ERROR, checkInvoiceEdit, DRAFT_LOCKED_ERROR, paymentBalance } from "@/lib/payments";
 import { CLIENT_GONE_ERROR, itemRows, snapshotClient, type Tx } from "@/lib/document-rows";
@@ -15,11 +16,34 @@ import { requireUser } from "@/lib/auth-session";
 const NO_PROFILE_ERROR = "Add your business profile in Settings before creating invoices.";
 const SAVE_ERROR = "Couldn't save the invoice. Try again.";
 const GONE_ERROR = "This invoice no longer exists.";
+const SOURCE_GONE_ERROR = "The estimate to convert no longer exists.";
+const SOURCE_NOT_ACCEPTED_ERROR = "Only accepted estimates can be converted to invoices.";
+const SOURCE_TAKEN_ERROR = "This estimate was already converted to an invoice.";
 
 // Thrown inside the transaction to roll it back and report an expected problem.
 class InvoiceInputError extends Error {
   constructor(readonly result: InvoiceFailure) {
     super(result.error);
+  }
+}
+
+// The estimate being converted must be the user's own, Accepted, and not yet
+// linked to an invoice. Another user's estimate is treated exactly like a missing one.
+async function checkSourceEstimate(tx: Tx, userId: string, id: string) {
+  const estimate = isValidId(id)
+    ? await tx.estimate.findUnique({
+        where: { id, userId },
+        select: { number: true, status: true, invoice: { select: { id: true, number: true } } },
+      })
+    : null;
+  if (!estimate) throw new InvoiceInputError({ success: false, error: SOURCE_GONE_ERROR });
+  const block = estimateConversionBlock(estimate);
+  if (block?.reason === "NOT_ACCEPTED") throw new InvoiceInputError({ success: false, error: SOURCE_NOT_ACCEPTED_ERROR });
+  if (block?.reason === "CONVERTED") {
+    throw new InvoiceInputError({
+      success: false,
+      error: `Estimate ${estimate.number} was already converted to invoice ${block.invoice.number}.`,
+    });
   }
 }
 
@@ -67,6 +91,9 @@ export async function createInvoice(
   const { id: userId } = await requireUser();
   const parsed = parseInvoiceForm(formData);
   if (!parsed.ok) return parsed.result;
+  // Set only when converting an estimate; blank or absent creates an unlinked invoice.
+  const rawSource = formData.get("sourceEstimateId");
+  const sourceEstimateId = typeof rawSource === "string" && rawSource.trim() !== "" ? rawSource.trim() : null;
 
   try {
     const invoice = await prisma.$transaction(async (tx) => {
@@ -87,16 +114,25 @@ export async function createInvoice(
         select: { numberPrefix: true, nextNumber: true },
       });
 
+      // Checked after the settings lock, which serialises this user's creates, so a
+      // concurrent conversion of the same estimate sees the first one's link.
+      if (sourceEstimateId) await checkSourceEstimate(tx, userId, sourceEstimateId);
+
       const number = formatInvoiceNumber(settings.numberPrefix, settings.nextNumber - 1);
       try {
         return await tx.invoice.create({
-          data: { ...headerData(parsed.data), ...client, userId, number, items: { create: items } },
+          data: { ...headerData(parsed.data), ...client, userId, number, sourceEstimateId, items: { create: items } },
           select: { id: true, number: true, clientName: true, total: true, currency: true },
         });
       } catch (error) {
         // Settings guards against reused numbers, but a clash can still happen (for
         // example a race); throwing rolls back the counter increment too.
         if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+          // The unique sourceEstimateId index backs the check above. Its name or
+          // field list appears in the error meta (driver adapter or engine shape).
+          if (sourceEstimateId && JSON.stringify(error.meta ?? {}).includes("sourceEstimateId")) {
+            throw new InvoiceInputError({ success: false, error: SOURCE_TAKEN_ERROR });
+          }
           throw new InvoiceInputError({
             success: false,
             error: `Invoice number ${number} is already taken. Change the next number in Settings.`,
@@ -108,6 +144,10 @@ export async function createInvoice(
 
     revalidatePath("/invoices");
     revalidatePath("/invoices/new");
+    if (sourceEstimateId) {
+      revalidatePath("/estimates");
+      revalidatePath(`/estimates/${sourceEstimateId}`);
+    }
     return { success: true, data: { ...invoice, total: invoice.total.toFixed(2) } };
   } catch (error) {
     if (error instanceof InvoiceInputError) return error.result;

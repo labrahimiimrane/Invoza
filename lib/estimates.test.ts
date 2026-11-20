@@ -144,6 +144,7 @@ describe("estimateFormValues", () => {
           discountAllocation: "5.00",
         },
       ],
+      invoice: null,
     });
     expect(values).toEqual({
       header: { clientId: "c1", currency: "EUR", issueDate: "2026-11-19", expiryDate: "2026-12-19", notes: "" },

@@ -3,11 +3,13 @@ import { z } from "zod";
 import { type DiscountType, type InvoiceStatus } from "@/app/generated/prisma/client";
 import { getBusinessProfile, isCurrencyCode } from "@/lib/business-profile";
 import { listClients } from "@/lib/clients";
+import type { EstimateDetail } from "@/lib/estimates";
 import { isValidId } from "@/lib/form";
 import {
   INVOICE_FIELDS,
   DUE_DATE_TOO_LATE_ERROR,
   addDays,
+  blankInvoiceHeader,
   isCalendarDate,
   parsePaymentTerms,
   type DiscountField,
@@ -198,6 +200,8 @@ export type InvoiceDetail = InvoiceListItem & {
   items: InvoiceItemDTO[];
   payments: PaymentDTO[];
   balance: string;
+  // The estimate this invoice was converted from, if it still exists.
+  sourceEstimate: { id: string; number: string } | null;
 };
 
 export type InvoiceFormValues = {
@@ -231,6 +235,33 @@ export function duplicateFormValues(invoice: InvoiceDetail, today: string): Invo
       taxRate: item.taxRate,
     })),
     discount: { discountType: invoice.discountType ?? "", discountValue: invoice.discountValue ?? "" },
+  };
+}
+
+// Pre-fills a new invoice from an estimate's stored snapshot. Terms and
+// instructions start from the Settings defaults, like a blank invoice; the
+// estimate's number, status and expiry date are never copied.
+export function estimateInvoiceFormValues(
+  estimate: EstimateDetail,
+  today: string,
+  defaults: Parameters<typeof blankInvoiceHeader>[2],
+): InvoiceFormValues {
+  return {
+    header: {
+      ...blankInvoiceHeader(today, estimate.currency, defaults),
+      clientId: estimate.clientId,
+      notes: estimate.notes ?? "",
+    },
+    // Stored snapshot values, already in position order, never current service prices.
+    lines: estimate.items.map((item) => ({
+      serviceId: item.serviceId ?? "",
+      description: item.description,
+      quantity: item.quantity,
+      unitType: item.unitType ?? "",
+      unitPrice: item.unitPrice,
+      taxRate: item.taxRate,
+    })),
+    discount: { discountType: estimate.discountType ?? "", discountValue: estimate.discountValue ?? "" },
   };
 }
 
@@ -409,6 +440,7 @@ export const getInvoice = cache(async (id: string): Promise<InvoiceDetail | null
         orderBy: [{ paymentDate: "asc" }, { createdAt: "asc" }],
         select: { id: true, amount: true, paymentDate: true, method: true, reference: true, notes: true },
       },
+      sourceEstimate: { select: { id: true, number: true } },
     },
   });
   if (!row) return null;

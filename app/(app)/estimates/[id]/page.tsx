@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeftIcon, PencilIcon } from "lucide-react";
+import { ArrowLeftIcon, FileOutputIcon, PencilIcon } from "lucide-react";
 import { deleteEstimate, updateEstimateStatus } from "@/app/(app)/estimates/actions";
 import { ConfirmDeleteButton } from "@/components/confirm-delete-button";
 import { EstimateStatusForm } from "@/components/estimates/estimate-status-form";
@@ -10,7 +10,7 @@ import { InvoiceDocument, discountLabel } from "@/components/invoices/invoice-do
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { getBusinessProfile } from "@/lib/business-profile";
-import { deriveEstimateStatus } from "@/lib/estimate-status";
+import { deriveEstimateStatus, estimateConversionBlock } from "@/lib/estimate-status";
 import { getEstimate } from "@/lib/estimates";
 import { getInvoiceSettings } from "@/lib/invoice-settings";
 import { todayUTC } from "@/lib/invoice-status";
@@ -28,6 +28,7 @@ export default async function EstimatePage({ params }: PageProps<"/estimates/[id
   if (!estimate) notFound();
   // Read the clock only after the data reads (cacheComponents prerender rule).
   const status = deriveEstimateStatus({ ...estimate, today: todayUTC() });
+  const conversion = estimateConversionBlock(estimate);
 
   return (
     <div className="mx-auto w-full max-w-5xl px-4 py-8 md:px-8">
@@ -41,8 +42,24 @@ export default async function EstimatePage({ params }: PageProps<"/estimates/[id
           <div className="mt-2">
             <EstimateStatusBadge status={status} />
           </div>
+          {estimate.invoice && (
+            <p className="mt-2 text-sm text-muted-foreground">
+              Converted to invoice{" "}
+              <Link href={`/invoices/${estimate.invoice.id}`} className="font-medium text-foreground underline underline-offset-4">
+                {estimate.invoice.number}
+              </Link>
+            </p>
+          )}
         </div>
         <div className="flex flex-wrap gap-2">
+          {conversion === null && (
+            <Button asChild>
+              <Link href={`/invoices/new?estimate=${estimate.id}`}>
+                <FileOutputIcon />
+                Convert to invoice
+              </Link>
+            </Button>
+          )}
           <Button variant="outline" asChild>
             <Link href={`/estimates/${estimate.id}/edit`}>
               <PencilIcon />
@@ -52,7 +69,9 @@ export default async function EstimatePage({ params }: PageProps<"/estimates/[id
           <ConfirmDeleteButton
             action={deleteEstimate.bind(null, estimate.id)}
             title={`Delete estimate ${estimate.number}?`}
-            description="This permanently removes the estimate and its line items. This can't be undone."
+            description={`This permanently removes the estimate and its line items. This can't be undone.${
+              estimate.invoice ? ` The linked invoice ${estimate.invoice.number} is kept.` : ""
+            }`}
             confirmLabel="Delete estimate"
           />
         </div>
