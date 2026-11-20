@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeftIcon, PencilIcon } from "lucide-react";
+import { ArrowLeftIcon, CopyIcon, PencilIcon } from "lucide-react";
 import { deleteInvoice, updateInvoiceStatus } from "@/app/(app)/invoices/actions";
 import { ConfirmDeleteButton } from "@/components/confirm-delete-button";
 import { InvoiceDocument, discountLabel } from "@/components/invoices/invoice-document";
@@ -50,6 +50,12 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
             <Link href={`/invoices/${invoice.id}/edit`}>
               <PencilIcon />
               Edit
+            </Link>
+          </Button>
+          <Button variant="outline" asChild>
+            <Link href={`/invoices/new?from=${invoice.id}`}>
+              <CopyIcon />
+              Duplicate
             </Link>
           </Button>
           <ConfirmDeleteButton

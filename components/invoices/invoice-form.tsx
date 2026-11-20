@@ -22,6 +22,7 @@ import {
 } from "@/lib/invoice-fields";
 import { previewInvoice, type InvoicePreview } from "@/lib/invoice-math";
 import { formatMoney } from "@/lib/money";
+import type { InvoiceFormValues } from "@/lib/invoices";
 import type { ServiceDTO } from "@/lib/services";
 import { InvoiceDocument, discountLabel, type InvoiceDocumentData } from "@/components/invoices/invoice-document";
 import { LineItems, SELECT_CLASS } from "@/components/invoices/line-items";
@@ -55,13 +56,21 @@ type FormProps = SharedProps & {
   submitLabel: string;
   cancelHref?: string;
   onReset?: () => void;
+  // Where "Create another invoice" links when the form isn't reset in place.
+  anotherHref?: string;
   number?: string;
   savedClient?: SavedClient;
 };
 
 // Remounting the form (new key) is how "Create another invoice" resets every
-// piece of state, including the action result.
-export function NewInvoice({ today, defaultCurrency, ...props }: SharedProps & { today: string; defaultCurrency: string }) {
+// piece of state, including the action result. A duplicate (`initial`) instead
+// links to a blank /invoices/new, so "another" never re-opens the copy.
+export function NewInvoice({
+  today,
+  defaultCurrency,
+  initial,
+  ...props
+}: SharedProps & { today: string; defaultCurrency: string; initial?: InvoiceFormValues }) {
   // `today` (YYYY-MM-DD) is passed in so the default date is a test seam.
   const [formKey, setFormKey] = useState(0);
   return (
@@ -69,11 +78,14 @@ export function NewInvoice({ today, defaultCurrency, ...props }: SharedProps & {
       key={formKey}
       {...props}
       action={createInvoice}
-      initialHeader={{ clientId: "", currency: defaultCurrency, issueDate: today, paymentTerms: "", dueDate: "", notes: "", paymentInstructions: "" }}
-      initialLines={[blankLine(props.defaultTaxRate)]}
-      initialDiscount={NO_DISCOUNT}
+      initialHeader={
+        initial?.header ?? { clientId: "", currency: defaultCurrency, issueDate: today, paymentTerms: "", dueDate: "", notes: "", paymentInstructions: "" }
+      }
+      initialLines={initial?.lines ?? [blankLine(props.defaultTaxRate)]}
+      initialDiscount={initial?.discount ?? NO_DISCOUNT}
       submitLabel="Create invoice"
-      onReset={() => setFormKey((key) => key + 1)}
+      onReset={initial ? undefined : () => setFormKey((key) => key + 1)}
+      anotherHref={initial ? "/invoices/new" : undefined}
     />
   );
 }
@@ -151,6 +163,7 @@ function InvoiceForm({
   submitLabel,
   cancelHref,
   onReset,
+  anotherHref,
   number,
   savedClient,
   profile,
@@ -217,6 +230,11 @@ function InvoiceForm({
             {onReset && (
               <Button variant="outline" onClick={onReset}>
                 Create another invoice
+              </Button>
+            )}
+            {anotherHref && (
+              <Button variant="outline" asChild>
+                <Link href={anotherHref}>Create another invoice</Link>
               </Button>
             )}
           </div>

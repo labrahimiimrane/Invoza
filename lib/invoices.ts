@@ -12,7 +12,10 @@ import {
   isCalendarDate,
   isValidQuantity,
   parsePaymentTerms,
+  type DiscountField,
   type InvoiceFailure,
+  type InvoiceField,
+  type LineField,
 } from "@/lib/invoice-fields";
 import {
   DISCOUNT_TOO_LARGE_ERROR,
@@ -238,6 +241,39 @@ export type InvoiceDetail = InvoiceListItem & {
   payments: PaymentDTO[];
   balance: string;
 };
+
+export type InvoiceFormValues = {
+  header: Record<InvoiceField, string>;
+  lines: Record<LineField, string>[];
+  discount: Record<DiscountField, string>;
+};
+
+// Pre-fills a new invoice from an existing one. Number, status and payments are
+// never copied. The issue date is `today`; the due date follows the copied terms,
+// or starts blank so an old due date is never carried over silently.
+export function duplicateFormValues(invoice: InvoiceDetail, today: string): InvoiceFormValues {
+  const days = invoice.paymentTermsDays;
+  return {
+    header: {
+      clientId: invoice.clientId,
+      currency: invoice.currency,
+      issueDate: today,
+      paymentTerms: days === null ? "" : String(days),
+      dueDate: days === null ? "" : addDays(today, days),
+      notes: invoice.notes ?? "",
+      paymentInstructions: invoice.paymentInstructions ?? "",
+    },
+    // Stored snapshot values, already in position order, never current service prices.
+    lines: invoice.items.map((item) => ({
+      serviceId: item.serviceId ?? "",
+      description: item.description,
+      quantity: item.quantity,
+      unitPrice: item.unitPrice,
+      taxRate: item.taxRate,
+    })),
+    discount: { discountType: invoice.discountType ?? "", discountValue: invoice.discountValue ?? "" },
+  };
+}
 
 const toDateString = (date: Date) => date.toISOString().slice(0, 10);
 
