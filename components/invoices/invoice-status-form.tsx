@@ -1,20 +1,38 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { SELECT_CLASS } from "@/components/invoices/line-items";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { SETTABLE_STATUSES, STATUS_LABELS, type SettableStatus, type UpdateStatusResult } from "@/lib/invoice-status";
+import {
+  DISPLAY_STATUSES,
+  STATUS_LABELS,
+  isSettableStatus,
+  type DisplayStatus,
+  type UpdateStatusResult,
+} from "@/lib/invoice-status";
 
 type Props = {
   // A server action with the invoice id already bound.
   action: (prevState: UpdateStatusResult | null, formData: FormData) => Promise<UpdateStatusResult>;
-  status: SettableStatus;
+  // The derived status shown on the badge.
+  current: DisplayStatus;
   hint?: string;
 };
 
-export function InvoiceStatusForm({ action, status, hint }: Props) {
+export function InvoiceStatusForm({ action, current, hint }: Props) {
   const [state, formAction, pending] = useActionState<UpdateStatusResult | null, FormData>(action, null);
+  // The user's pick; null shows `current`, so the picker matches the badge.
+  const [choice, setChoice] = useState<string | null>(null);
+  // After a successful update, show the refreshed derived status again. An
+  // error keeps the pick so the user can see what was refused.
+  const [handledState, setHandledState] = useState(state);
+  if (state !== handledState) {
+    setHandledState(state);
+    if (state?.success) setChoice(null);
+  }
+
+  const selected = choice ?? current;
   const error = state && !state.success ? state.error : null;
   const describedBy = [hint && "status-hint", error && "status-error"].filter(Boolean).join(" ") || undefined;
 
@@ -25,18 +43,26 @@ export function InvoiceStatusForm({ action, status, hint }: Props) {
         <select
           id="status"
           name="status"
-          defaultValue={status}
+          value={selected}
+          onChange={(event) => setChoice(event.target.value)}
           className={`${SELECT_CLASS} w-auto min-w-36`}
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy}
         >
-          {SETTABLE_STATUSES.map((value) => (
-            <option key={value} value={value}>
-              {STATUS_LABELS[value]}
-            </option>
-          ))}
+          {DISPLAY_STATUSES.map((value) =>
+            isSettableStatus(value) ? (
+              <option key={value} value={value}>
+                {STATUS_LABELS[value]}
+              </option>
+            ) : (
+              // Paid, Partially paid and Overdue come from payments and the due date.
+              <option key={value} value={value} disabled>
+                {STATUS_LABELS[value]} (automatic)
+              </option>
+            ),
+          )}
         </select>
-        <Button type="submit" variant="outline" disabled={pending}>
+        <Button type="submit" variant="outline" disabled={pending || !isSettableStatus(selected)}>
           {pending ? "Updating..." : "Update status"}
         </Button>
       </div>

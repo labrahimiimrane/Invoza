@@ -12,6 +12,9 @@ type StoredStatus = SettableStatus | "PAID" | "OVERDUE";
 
 export const SETTABLE_STATUSES: readonly SettableStatus[] = ["DRAFT", "UNPAID", "CANCELLED"];
 
+// Every status in picker order. Only SETTABLE_STATUSES can be chosen; the rest are derived.
+export const DISPLAY_STATUSES: readonly DisplayStatus[] = ["DRAFT", "UNPAID", "PARTIALLY_PAID", "PAID", "OVERDUE", "CANCELLED"];
+
 export type UpdateStatusResult = { success: true; status: SettableStatus } | { success: false; error: string };
 
 export const isSettableStatus = (value: unknown): value is SettableStatus =>

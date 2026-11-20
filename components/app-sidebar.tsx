@@ -15,6 +15,7 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  useSidebar,
 } from "@/components/ui/sidebar";
 import type { CurrentUser } from "@/lib/auth-session";
 
@@ -30,13 +31,23 @@ const NAV_ITEMS = [
 const isActive = (pathname: string | null, href: string) =>
   pathname !== null && (href === "/" ? pathname === "/" : pathname.startsWith(href));
 
+// On mobile the sidebar is a sheet over the page, so close it once a link is
+// chosen. The desktop sidebar keeps its expanded or collapsed state.
+function useCloseMobileSidebar() {
+  const { isMobile, setOpenMobile } = useSidebar();
+  return () => {
+    if (isMobile) setOpenMobile(false);
+  };
+}
+
 function NavMenu({ pathname }: { pathname: string | null }) {
+  const closeMobile = useCloseMobileSidebar();
   return (
     <SidebarMenu>
       {NAV_ITEMS.map(({ href, label, icon: Icon }) => (
         <SidebarMenuItem key={href}>
           <SidebarMenuButton asChild isActive={isActive(pathname, href)}>
-            <Link href={href}>
+            <Link href={href} onClick={closeMobile}>
               <Icon />
               <span>{label}</span>
             </Link>
@@ -52,10 +63,11 @@ function ActiveNavMenu() {
 }
 
 export function AppSidebar({ user }: { user: CurrentUser }) {
+  const closeMobile = useCloseMobileSidebar();
   return (
     <Sidebar>
       <SidebarHeader>
-        <Link href="/" className="flex items-center gap-2 px-2 py-1.5 text-base font-semibold">
+        <Link href="/" onClick={closeMobile} className="flex items-center gap-2 px-2 py-1.5 text-base font-semibold">
           <span className="grid size-7 place-items-center rounded-md bg-primary text-sm font-bold text-primary-foreground">
             I
           </span>

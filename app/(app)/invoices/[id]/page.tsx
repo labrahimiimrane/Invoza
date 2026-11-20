@@ -12,7 +12,7 @@ import { StatusBadge } from "@/components/invoices/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { getBusinessProfile } from "@/lib/business-profile";
-import { deriveStatus, settableStatus, todayUTC } from "@/lib/invoice-status";
+import { deriveStatus, todayUTC } from "@/lib/invoice-status";
 import { paymentTermsLabel } from "@/lib/invoice-fields";
 import { getInvoice } from "@/lib/invoices";
 import { formatDate } from "@/lib/utils";
@@ -76,8 +76,8 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
           <CardContent>
             <InvoiceStatusForm
               action={updateInvoiceStatus.bind(null, invoice.id)}
-              // A legacy stored PAID or OVERDUE row starts the picker at Unpaid.
-              status={settableStatus(invoice.status)}
+              // The derived status, so the picker matches the badge above.
+              current={status}
               hint={
                 status === "OVERDUE"
                   ? `Due ${formatDate(invoice.dueDate)}. Overdue while a balance remains.`
