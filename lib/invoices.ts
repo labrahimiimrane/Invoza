@@ -42,7 +42,7 @@ import { summarizeInvoiceStats, type InvoiceStats } from "@/lib/invoice-stats";
 import { paymentBalance } from "@/lib/payments";
 import { summarizeReport, summarizeRevenue, type InvoiceReport, type ReportRevenue } from "@/lib/reports";
 import { prisma } from "@/lib/prisma";
-import { requireUser } from "@/lib/auth-session";
+import { requireBusiness } from "@/lib/business-session";
 import { getInvoiceSettings } from "@/lib/invoice-settings";
 import { listServices } from "@/lib/services";
 import { type UnitType } from "@/lib/units";
@@ -307,9 +307,9 @@ const NEWEST_FIRST = [{ createdAt: "desc" as const }, { number: "desc" as const 
 export async function listInvoices(filters?: InvoiceFilters): Promise<InvoiceListItem[]> {
   // Pages are not protected by the (app) layout alone, so every loader checks the
   // session itself.
-  const { id: userId } = await requireUser();
+  const scope = await requireBusiness();
   const rows = await prisma.invoice.findMany({
-    where: invoiceWhere(userId, filters),
+    where: invoiceWhere(scope, filters),
     orderBy: NEWEST_FIRST,
     select: LIST_ROW_SELECT,
   });
@@ -319,9 +319,9 @@ export async function listInvoices(filters?: InvoiceFilters): Promise<InvoiceLis
 // The list rows plus the totals breakdown, for the CSV export. Same scope and
 // order as listInvoices; the route applies filterByStatus.
 export async function listInvoicesForExport(filters: InvoiceFilters): Promise<InvoiceExportRow[]> {
-  const { id: userId } = await requireUser();
+  const scope = await requireBusiness();
   const rows = await prisma.invoice.findMany({
-    where: invoiceWhere(userId, filters),
+    where: invoiceWhere(scope, filters),
     orderBy: NEWEST_FIRST,
     select: { ...LIST_ROW_SELECT, clientEmail: true, subtotal: true, discountTotal: true, taxTotal: true },
   });
@@ -336,9 +336,9 @@ export async function listInvoicesForExport(filters: InvoiceFilters): Promise<In
 
 // The currencies the user's invoices use, for the list's currency filter.
 export async function listInvoiceCurrencies(): Promise<string[]> {
-  const { id: userId } = await requireUser();
+  const scope = await requireBusiness();
   const rows = await prisma.invoice.findMany({
-    where: { userId },
+    where: scope,
     distinct: ["currency"],
     orderBy: { currency: "asc" },
     select: { currency: true },
@@ -348,16 +348,16 @@ export async function listInvoiceCurrencies(): Promise<string[]> {
 
 // The dashboard feed: invoices created and payments recorded, newest first.
 export async function listRecentActivity(limit: number): Promise<Activity[]> {
-  const { id: userId } = await requireUser();
+  const scope = await requireBusiness();
   const [invoices, payments] = await Promise.all([
     prisma.invoice.findMany({
-      where: { userId },
+      where: scope,
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: limit,
       select: { id: true, createdAt: true, number: true, clientName: true, total: true, currency: true },
     }),
     prisma.payment.findMany({
-      where: { userId },
+      where: scope,
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: limit,
       select: { id: true, invoiceId: true, createdAt: true, amount: true, invoice: { select: { number: true, currency: true } } },
@@ -389,10 +389,10 @@ export async function listRecentActivity(limit: number): Promise<Activity[]> {
 
 // Payments received per currency for the months ending with `today`'s (YYYY-MM-DD, UTC).
 export async function getMonthlyRevenue(today: string): Promise<CurrencyRevenue[]> {
-  const { id: userId } = await requireUser();
+  const scope = await requireBusiness();
   const months = revenueMonths(today);
   const rows = await prisma.payment.findMany({
-    where: { userId, paymentDate: { gte: new Date(`${months[0]}-01T00:00:00Z`), lte: new Date(`${today}T00:00:00Z`) } },
+    where: { ...scope, paymentDate: { gte: new Date(`${months[0]}-01T00:00:00Z`), lte: new Date(`${today}T00:00:00Z`) } },
     select: { amount: true, paymentDate: true, invoice: { select: { currency: true } } },
   });
   return summarizeMonthlyRevenue(
@@ -408,9 +408,9 @@ export async function getMonthlyRevenue(today: string): Promise<CurrencyRevenue[
 // Dashboard totals from each invoice's derived status (see lib/invoice-stats.ts).
 // `today` is YYYY-MM-DD, UTC.
 export async function getInvoiceStats(today: string): Promise<InvoiceStats> {
-  const { id: userId } = await requireUser();
+  const scope = await requireBusiness();
   const rows = await prisma.invoice.findMany({
-    where: { userId },
+    where: scope,
     select: { status: true, currency: true, dueDate: true, total: true, payments: { select: { amount: true } } },
   });
   return summarizeInvoiceStats(
@@ -431,14 +431,14 @@ export type Report = InvoiceReport & { revenue: ReportRevenue[] };
 // Invoice sections cover invoices issued in the range and revenue covers
 // payments dated in it; statuses are derived as of `today`.
 export async function getReport(range: Pick<DateRange, "from" | "to">, today: string): Promise<Report> {
-  const { id: userId } = await requireUser();
+  const scope = await requireBusiness();
   const bounds =
     range.from || range.to
       ? { ...(range.from && { gte: toDate(range.from) }), ...(range.to && { lte: toDate(range.to) }) }
       : undefined;
   const [invoices, payments] = await Promise.all([
     prisma.invoice.findMany({
-      where: { userId, ...(bounds && { issueDate: bounds }) },
+      where: { ...scope, ...(bounds && { issueDate: bounds }) },
       select: {
         id: true,
         number: true,
@@ -453,7 +453,7 @@ export async function getReport(range: Pick<DateRange, "from" | "to">, today: st
       },
     }),
     prisma.payment.findMany({
-      where: { userId, ...(bounds && { paymentDate: bounds }) },
+      where: { ...scope, ...(bounds && { paymentDate: bounds }) },
       select: { amount: true, paymentDate: true, invoice: { select: { currency: true } } },
     }),
   ]);
@@ -485,9 +485,9 @@ export async function getReport(range: Pick<DateRange, "from" | "to">, today: st
 
 // cache() shares one lookup between generateMetadata and the page in a single render.
 export const getInvoice = cache(async (id: string): Promise<InvoiceDetail | null> => {
-  const { id: userId } = await requireUser();
+  const scope = await requireBusiness();
   const row = await prisma.invoice.findUnique({
-    where: { id, userId },
+    where: { id, ...scope },
     select: {
       ...LIST_SELECT,
       clientId: true,

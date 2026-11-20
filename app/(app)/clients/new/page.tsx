@@ -2,10 +2,14 @@ import type { Metadata } from "next";
 import { createClient } from "@/app/(app)/clients/actions";
 import { ClientForm } from "@/components/clients/client-form";
 import { Card, CardContent } from "@/components/ui/card";
+import { requireBusiness } from "@/lib/business-session";
 
 export const metadata: Metadata = { title: "New client - Invoza" };
 
-export default function NewClientPage() {
+export default async function NewClientPage() {
+  // A client belongs to a business; without one, the user is sent to Settings.
+  await requireBusiness();
+
   return (
     <div className="mx-auto w-full max-w-3xl px-4 py-8 md:px-8">
       <div className="mb-6">

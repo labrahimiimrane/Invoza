@@ -3,8 +3,17 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense } from "react";
-import { ChartColumnIcon, ClipboardListIcon, FileTextIcon, LayoutDashboardIcon, LogOutIcon, PackageIcon, SettingsIcon, UsersIcon } from "lucide-react";
+import { CheckIcon, ChevronsUpDownIcon, ChartColumnIcon, ClipboardListIcon, FileTextIcon, LayoutDashboardIcon, LogOutIcon, PackageIcon, PlusIcon, SettingsIcon, UsersIcon } from "lucide-react";
 import { signOut } from "@/app/(auth)/actions";
+import { switchBusiness } from "@/app/(app)/businesses/actions";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   Sidebar,
   SidebarContent,
@@ -18,6 +27,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import type { CurrentUser } from "@/lib/auth-session";
+import type { BusinessSummary } from "@/lib/business-session";
 
 const NAV_ITEMS = [
   { href: "/", label: "Dashboard", icon: LayoutDashboardIcon },
@@ -64,7 +74,64 @@ function ActiveNavMenu() {
   return <NavMenu pathname={usePathname()} />;
 }
 
-export function AppSidebar({ user }: { user: CurrentUser }) {
+// Lists the user's businesses and switches the active one. Switching lands on the
+// dashboard (see switchBusiness). Names are user-typed, so they render as text.
+function BusinessSwitcher({ businesses, active }: { businesses: BusinessSummary[]; active: BusinessSummary | null }) {
+  const closeMobile = useCloseMobileSidebar();
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <SidebarMenuButton
+          className="h-auto py-2"
+          aria-label={active ? `Switch business, current: ${active.name}` : "Add a business"}
+        >
+          <span className="grid min-w-0 flex-1 text-left leading-tight">
+            <span className="text-xs text-muted-foreground">Business</span>
+            <span className="truncate font-medium">{active?.name ?? "No business yet"}</span>
+          </span>
+          <ChevronsUpDownIcon className="ml-auto" />
+        </SidebarMenuButton>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-(--radix-dropdown-menu-trigger-width) min-w-56">
+        {businesses.length > 0 && (
+          <>
+            <DropdownMenuLabel className="text-xs text-muted-foreground">Businesses</DropdownMenuLabel>
+            {businesses.map((business) => {
+              const current = business.id === active?.id;
+              return (
+                <form key={business.id} action={switchBusiness.bind(null, business.id)}>
+                  <DropdownMenuItem asChild aria-current={current ? "true" : undefined}>
+                    <button type="submit" className="w-full" onClick={closeMobile}>
+                      <span className="truncate">{business.name}</span>
+                      {current && <CheckIcon className="ml-auto" aria-hidden />}
+                    </button>
+                  </DropdownMenuItem>
+                </form>
+              );
+            })}
+            <DropdownMenuSeparator />
+          </>
+        )}
+        <DropdownMenuItem asChild>
+          <Link href="/businesses/new" onClick={closeMobile}>
+            <PlusIcon aria-hidden />
+            Add business
+          </Link>
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+export function AppSidebar({
+  user,
+  businesses,
+  active,
+}: {
+  user: CurrentUser;
+  businesses: BusinessSummary[];
+  active: BusinessSummary | null;
+}) {
   const closeMobile = useCloseMobileSidebar();
   return (
     <Sidebar>
@@ -75,6 +142,11 @@ export function AppSidebar({ user }: { user: CurrentUser }) {
           </span>
           Invoza
         </Link>
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <BusinessSwitcher businesses={businesses} active={active} />
+          </SidebarMenuItem>
+        </SidebarMenu>
       </SidebarHeader>
       <SidebarContent>
         <SidebarGroup>

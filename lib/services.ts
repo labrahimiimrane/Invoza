@@ -2,7 +2,7 @@ import { cache } from "react";
 import { z } from "zod";
 import { DECIMAL_2DP, RATE_2DP, isRateInRange } from "@/lib/money";
 import { prisma } from "@/lib/prisma";
-import { requireUser } from "@/lib/auth-session";
+import { requireBusiness } from "@/lib/business-session";
 import { UNIT_TYPES, type UnitType } from "@/lib/units";
 import { optionalText } from "@/lib/validation";
 
@@ -82,14 +82,14 @@ const toDTO = (row: ServiceRow): ServiceDTO => ({
 export async function listServices(): Promise<ServiceDTO[]> {
   // Pages are not protected by the (app) layout alone, so every loader checks the
   // session itself.
-  const { id: userId } = await requireUser();
-  const rows = await prisma.service.findMany({ where: { userId }, orderBy: { name: "asc" }, select: SERVICE_SELECT });
+  const scope = await requireBusiness();
+  const rows = await prisma.service.findMany({ where: scope, orderBy: { name: "asc" }, select: SERVICE_SELECT });
   return rows.map(toDTO);
 }
 
 // cache() shares one lookup between generateMetadata and the page in a single render.
 export const getService = cache(async (id: string): Promise<ServiceDTO | null> => {
-  const { id: userId } = await requireUser();
-  const row = await prisma.service.findUnique({ where: { id, userId }, select: SERVICE_SELECT });
+  const scope = await requireBusiness();
+  const row = await prisma.service.findUnique({ where: { id, ...scope }, select: SERVICE_SELECT });
   return row && toDTO(row);
 });

@@ -11,7 +11,7 @@ import { INVALID_ERROR, parseInvoiceForm, type ParsedInvoice } from "@/lib/invoi
 import { CANCEL_LOCKED_ERROR, checkInvoiceEdit, DRAFT_LOCKED_ERROR, paymentBalance } from "@/lib/payments";
 import { CLIENT_GONE_ERROR, itemRows, snapshotClient, type Tx } from "@/lib/document-rows";
 import { prisma } from "@/lib/prisma";
-import { requireUser } from "@/lib/auth-session";
+import { requireBusiness, type BusinessScope } from "@/lib/business-session";
 
 const NO_PROFILE_ERROR = "Add your business profile in Settings before creating invoices.";
 const SAVE_ERROR = "Couldn't save the invoice. Try again.";
@@ -29,10 +29,10 @@ class InvoiceInputError extends Error {
 
 // The estimate being converted must be the user's own, Accepted, and not yet
 // linked to an invoice. Another user's estimate is treated exactly like a missing one.
-async function checkSourceEstimate(tx: Tx, userId: string, id: string) {
+async function checkSourceEstimate(tx: Tx, scope: BusinessScope, id: string) {
   const estimate = isValidId(id)
     ? await tx.estimate.findUnique({
-        where: { id, userId },
+        where: { id, ...scope },
         select: { number: true, status: true, invoice: { select: { id: true, number: true } } },
       })
     : null;
@@ -48,8 +48,8 @@ async function checkSourceEstimate(tx: Tx, userId: string, id: string) {
 }
 
 // Another user's client is treated exactly like a deleted one.
-async function clientSnapshot(tx: Tx, userId: string, clientId: string) {
-  const client = await snapshotClient(tx, userId, clientId);
+async function clientSnapshot(tx: Tx, scope: BusinessScope, clientId: string) {
+  const client = await snapshotClient(tx, scope, clientId);
   if (!client) {
     throw new InvoiceInputError({ success: false, error: INVALID_ERROR, fieldErrors: { clientId: CLIENT_GONE_ERROR } });
   }
@@ -88,7 +88,7 @@ export async function createInvoice(
   _prevState: CreateInvoiceResult | null,
   formData: FormData,
 ): Promise<CreateInvoiceResult> {
-  const { id: userId } = await requireUser();
+  const scope = await requireBusiness();
   const parsed = parseInvoiceForm(formData);
   if (!parsed.ok) return parsed.result;
   // Set only when converting an estimate; blank or absent creates an unlinked invoice.
@@ -98,30 +98,30 @@ export async function createInvoice(
   try {
     const invoice = await prisma.$transaction(async (tx) => {
       // The currency comes from the form; a profile is still required for the "From" details.
-      const profile = await tx.businessProfile.findUnique({ where: { userId }, select: { id: true } });
+      const profile = await tx.businessProfile.findFirst({ where: { id: scope.businessId, userId: scope.userId }, select: { id: true } });
       if (!profile) throw new InvoiceInputError({ success: false, error: NO_PROFILE_ERROR });
 
-      const client = await clientSnapshot(tx, userId, parsed.data.clientId);
-      const items = await itemRows(tx, userId, parsed.data.items, parsed.data.amounts);
+      const client = await clientSnapshot(tx, scope, parsed.data.clientId);
+      const items = await itemRows(tx, scope, parsed.data.items, parsed.data.amounts);
 
       // Taking the number last means an invalid save never consumes one; the row
       // lock taken by this upsert serialises concurrent saves. A user's first
       // invoice creates their settings row with the defaults and takes number 1.
       const settings = await tx.invoiceSettings.upsert({
-        where: { userId },
-        create: { userId, nextNumber: 2 },
+        where: { businessId: scope.businessId },
+        create: { ...scope, nextNumber: 2 },
         update: { nextNumber: { increment: 1 } },
         select: { numberPrefix: true, nextNumber: true },
       });
 
       // Checked after the settings lock, which serialises this user's creates, so a
       // concurrent conversion of the same estimate sees the first one's link.
-      if (sourceEstimateId) await checkSourceEstimate(tx, userId, sourceEstimateId);
+      if (sourceEstimateId) await checkSourceEstimate(tx, scope, sourceEstimateId);
 
       const number = formatInvoiceNumber(settings.numberPrefix, settings.nextNumber - 1);
       try {
         return await tx.invoice.create({
-          data: { ...headerData(parsed.data), ...client, userId, number, sourceEstimateId, items: { create: items } },
+          data: { ...headerData(parsed.data), ...client, ...scope, number, sourceEstimateId, items: { create: items } },
           select: { id: true, number: true, clientName: true, total: true, currency: true },
         });
       } catch (error) {
@@ -161,31 +161,31 @@ export async function updateInvoice(
   _prevState: unknown,
   formData: FormData,
 ): Promise<InvoiceFailure> {
-  const { id: userId } = await requireUser();
+  const scope = await requireBusiness();
   const parsed = parseInvoiceForm(formData);
   if (!parsed.ok) return parsed.result;
   if (!isValidId(id)) return { success: false, error: GONE_ERROR };
 
   try {
     await prisma.$transaction(async (tx) => {
-      const current = await tx.invoice.findUnique({ where: { id, userId }, select: { clientId: true, currency: true } });
+      const current = await tx.invoice.findUnique({ where: { id, ...scope }, select: { clientId: true, currency: true } });
       if (!current) throw new InvoiceInputError({ success: false, error: GONE_ERROR });
 
       // Keep the stored client details unless a different client was picked.
       const client =
-        current.clientId === parsed.data.clientId ? {} : await clientSnapshot(tx, userId, parsed.data.clientId);
-      const items = await itemRows(tx, userId, parsed.data.items, parsed.data.amounts);
+        current.clientId === parsed.data.clientId ? {} : await clientSnapshot(tx, scope, parsed.data.clientId);
+      const items = await itemRows(tx, scope, parsed.data.items, parsed.data.amounts);
 
       // Number and status never change here; the last save wins.
       await tx.invoice.update({
-        where: { id, userId },
+        where: { id, ...scope },
         data: { ...headerData(parsed.data), ...client, items: { deleteMany: {}, create: items } },
         select: { id: true },
       });
 
       // The update holds the invoice row lock that recordPayment also takes, so the
       // payments read here can't change before commit. A refusal rolls the edit back.
-      const payments = await tx.payment.findMany({ where: { invoiceId: id, userId }, select: { amount: true } });
+      const payments = await tx.payment.findMany({ where: { invoiceId: id, ...scope }, select: { amount: true } });
       const problem = checkInvoiceEdit({
         newTotal: parsed.data.amounts.total,
         newCurrency: parsed.data.currency,
@@ -207,12 +207,12 @@ export async function updateInvoice(
 }
 
 export async function deleteInvoice(id: string): Promise<InvoiceFailure> {
-  const { id: userId } = await requireUser();
+  const scope = await requireBusiness();
   // Deleting is idempotent: a missing or already-deleted invoice counts as success.
   // Line items cascade; numbers are never reused because nextNumber only increments.
   if (isValidId(id)) {
     try {
-      await prisma.invoice.deleteMany({ where: { id, userId } });
+      await prisma.invoice.deleteMany({ where: { id, ...scope } });
     } catch (error) {
       console.error("Failed to delete invoice", error);
       return { success: false, error: "Couldn't delete the invoice. Try again." };
@@ -229,7 +229,7 @@ export async function updateInvoiceStatus(
   _prevState: unknown,
   formData: FormData,
 ): Promise<UpdateStatusResult> {
-  const { id: userId } = await requireUser();
+  const scope = await requireBusiness();
   // Paid, Partially Paid and Overdue are derived from payments and the due date,
   // so they are never accepted here.
   const status = formData.get("status");
@@ -240,13 +240,13 @@ export async function updateInvoiceStatus(
     const problem = await prisma.$transaction(async (tx) => {
       // Same row lock as recordPayment, so a payment can't land between the check and the update.
       const locked = await tx.$queryRaw<{ id: string }[]>`
-        SELECT id FROM "Invoice" WHERE id = ${id} AND "userId" = ${userId} FOR UPDATE`;
+        SELECT id FROM "Invoice" WHERE id = ${id} AND "userId" = ${scope.userId} AND "businessId" = ${scope.businessId} FOR UPDATE`;
       if (locked.length === 0) return GONE_ERROR;
       // Draft and Cancelled invoices never have payments.
-      if (status !== "UNPAID" && (await tx.payment.count({ where: { invoiceId: id, userId } })) > 0) {
+      if (status !== "UNPAID" && (await tx.payment.count({ where: { invoiceId: id, ...scope } })) > 0) {
         return status === "DRAFT" ? DRAFT_LOCKED_ERROR : CANCEL_LOCKED_ERROR;
       }
-      await tx.invoice.update({ where: { id, userId }, data: { status }, select: { id: true } });
+      await tx.invoice.update({ where: { id, ...scope }, data: { status }, select: { id: true } });
       return null;
     });
     if (problem) return { success: false, error: problem };

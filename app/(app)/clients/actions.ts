@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { Prisma } from "@/app/generated/prisma/client";
 import { isValidId, parseForm } from "@/lib/form";
 import { prisma } from "@/lib/prisma";
-import { requireUser } from "@/lib/auth-session";
+import { requireBusiness } from "@/lib/business-session";
 import {
   CLIENT_FIELDS,
   clientSchema,
@@ -21,13 +21,13 @@ export async function createClient(
   _prevState: ClientFormResult | null,
   formData: FormData,
 ): Promise<ClientFormResult> {
-  const { id: userId } = await requireUser();
+  const scope = await requireBusiness();
   const parsed = parseForm(clientSchema, CLIENT_FIELDS, formData);
   if (!parsed.ok) return { success: false, error: INVALID_ERROR, fieldErrors: parsed.fieldErrors, values: parsed.values };
 
   let id: string;
   try {
-    ({ id } = await prisma.client.create({ data: { ...parsed.data, userId }, select: { id: true } }));
+    ({ id } = await prisma.client.create({ data: { ...parsed.data, ...scope }, select: { id: true } }));
   } catch (error) {
     console.error("Failed to create client", error);
     return { success: false, error: SAVE_ERROR, values: parsed.values };
@@ -42,13 +42,13 @@ export async function updateClient(
   _prevState: ClientFormResult | null,
   formData: FormData,
 ): Promise<ClientFormResult> {
-  const { id: userId } = await requireUser();
+  const scope = await requireBusiness();
   const parsed = parseForm(clientSchema, CLIENT_FIELDS, formData);
   if (!parsed.ok) return { success: false, error: INVALID_ERROR, fieldErrors: parsed.fieldErrors, values: parsed.values };
   if (!isValidId(id)) return { success: false, error: GONE_ERROR, values: parsed.values };
 
   try {
-    const { count } = await prisma.client.updateMany({ where: { id, userId }, data: parsed.data });
+    const { count } = await prisma.client.updateMany({ where: { id, ...scope }, data: parsed.data });
     if (count === 0) return { success: false, error: GONE_ERROR, values: parsed.values };
   } catch (error) {
     console.error("Failed to update client", error);
@@ -61,11 +61,11 @@ export async function updateClient(
 }
 
 export async function deleteClient(id: string): Promise<DeleteClientResult> {
-  const { id: userId } = await requireUser();
+  const scope = await requireBusiness();
   // Deleting is idempotent: a missing or already-deleted client counts as success.
   if (isValidId(id)) {
     try {
-      await prisma.client.deleteMany({ where: { id, userId } });
+      await prisma.client.deleteMany({ where: { id, ...scope } });
     } catch (error) {
       // Invoices and estimates reference clients with onDelete: Restrict, so Postgres refuses the delete.
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003") {

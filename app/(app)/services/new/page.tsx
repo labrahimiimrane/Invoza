@@ -3,10 +3,13 @@ import { createService } from "@/app/(app)/services/actions";
 import { ServiceForm } from "@/components/services/service-form";
 import { Card, CardContent } from "@/components/ui/card";
 import { getBusinessProfile } from "@/lib/business-profile";
+import { requireBusiness } from "@/lib/business-session";
 
 export const metadata: Metadata = { title: "New service - Invoza" };
 
 export default async function NewServicePage() {
+  // A service belongs to a business; without one, the user is sent to Settings.
+  await requireBusiness();
   const profile = await getBusinessProfile();
 
   return (

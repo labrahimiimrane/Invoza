@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireUser } from "@/lib/auth-session";
+import { requireBusiness } from "@/lib/business-session";
 import { isValidId } from "@/lib/form";
 import type { DeletePaymentResult, RecordPaymentResult } from "@/lib/payment-fields";
 import { checkNewPayment, paymentBalance, parsePaymentForm } from "@/lib/payments";
@@ -21,7 +21,7 @@ export async function recordPayment(
   _prevState: unknown,
   formData: FormData,
 ): Promise<RecordPaymentResult> {
-  const { id: userId } = await requireUser();
+  const scope = await requireBusiness();
   if (!isValidId(invoiceId)) return { success: false, error: GONE_ERROR };
   const parsed = parsePaymentForm(formData);
   if (!parsed.ok) {
@@ -34,11 +34,11 @@ export async function recordPayment(
       // Lock the invoice row first so concurrent payments (and invoice edits, which
       // update this row) serialise and the balance check below can't be raced.
       const locked = await tx.$queryRaw<{ id: string }[]>`
-        SELECT id FROM "Invoice" WHERE id = ${invoiceId} AND "userId" = ${userId} FOR UPDATE`;
+        SELECT id FROM "Invoice" WHERE id = ${invoiceId} AND "userId" = ${scope.userId} AND "businessId" = ${scope.businessId} FOR UPDATE`;
       if (locked.length === 0) throw new PaymentInputError({ success: false, error: GONE_ERROR });
 
       const invoice = await tx.invoice.findUniqueOrThrow({
-        where: { id: invoiceId, userId },
+        where: { id: invoiceId, ...scope },
         select: { status: true, total: true, currency: true, payments: { select: { amount: true } } },
       });
       const { balance } = paymentBalance(
@@ -55,7 +55,7 @@ export async function recordPayment(
       }
 
       await tx.payment.create({
-        data: { userId, invoiceId, amount, paymentDate: new Date(`${paymentDate}T00:00:00Z`), method, reference, notes },
+        data: { ...scope, invoiceId, amount, paymentDate: new Date(`${paymentDate}T00:00:00Z`), method, reference, notes },
         select: { id: true },
       });
     });
@@ -71,11 +71,11 @@ export async function recordPayment(
 }
 
 export async function deletePayment(invoiceId: string, paymentId: string): Promise<DeletePaymentResult> {
-  const { id: userId } = await requireUser();
+  const scope = await requireBusiness();
   // Idempotent: a missing, already-deleted or other user's payment counts as success.
   if (isValidId(invoiceId) && isValidId(paymentId)) {
     try {
-      await prisma.payment.deleteMany({ where: { id: paymentId, invoiceId, userId } });
+      await prisma.payment.deleteMany({ where: { id: paymentId, invoiceId, ...scope } });
     } catch (error) {
       console.error("Failed to delete payment", error);
       return { success: false, error: "Couldn't delete the payment. Try again." };

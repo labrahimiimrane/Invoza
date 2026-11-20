@@ -6,6 +6,7 @@ import { isCurrencyCode } from "@/lib/business-profile";
 import { isValidId } from "@/lib/form";
 import { isCalendarDate } from "@/lib/invoice-fields";
 import { STATUS_LABELS, deriveStatus, type DisplayStatus } from "@/lib/invoice-status";
+import type { BusinessScope } from "@/lib/business-session";
 
 export const MAX_SEARCH_LENGTH = 100;
 export const RANGE_ERROR = "Start date must be on or before the end date";
@@ -79,8 +80,8 @@ const toDate = (value: string) => new Date(`${value}T00:00:00Z`);
 export const escapeLike = (value: string) => value.replace(/[\\%_]/g, "\\$&");
 
 // Always scoped to the session user; the filters only narrow that set.
-export function invoiceWhere(userId: string, filters: InvoiceFilters = {}): Prisma.InvoiceWhereInput {
-  const where: Prisma.InvoiceWhereInput = { userId };
+export function invoiceWhere(scope: BusinessScope, filters: InvoiceFilters = {}): Prisma.InvoiceWhereInput {
+  const where: Prisma.InvoiceWhereInput = { ...scope };
   if (filters.q) {
     const match = { contains: escapeLike(filters.q), mode: "insensitive" as const };
     where.OR = [{ number: match }, { clientName: match }, { clientCompanyName: match }];

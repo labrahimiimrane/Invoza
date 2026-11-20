@@ -82,14 +82,16 @@ describe("parseInvoiceFilters", () => {
   });
 });
 
+const SCOPE = { userId: "user_1", businessId: "biz_1" };
+
 describe("invoiceWhere", () => {
-  it("is just the owner with no filters", () => {
-    expect(invoiceWhere("user_1")).toEqual({ userId: "user_1" });
+  it("is just the owner and business with no filters", () => {
+    expect(invoiceWhere(SCOPE)).toEqual({ userId: "user_1", businessId: "biz_1" });
   });
 
-  it("combines the owner with each filter", () => {
+  it("combines the owner and business with each filter", () => {
     expect(
-      invoiceWhere("user_1", {
+      invoiceWhere(SCOPE, {
         q: "acme",
         clientId: "client_1",
         currency: "USD",
@@ -98,6 +100,7 @@ describe("invoiceWhere", () => {
       }),
     ).toEqual({
       userId: "user_1",
+      businessId: "biz_1",
       OR: [
         { number: { contains: "acme", mode: "insensitive" } },
         { clientName: { contains: "acme", mode: "insensitive" } },
@@ -110,13 +113,13 @@ describe("invoiceWhere", () => {
   });
 
   it("searches %, _ and backslash literally", () => {
-    expect(invoiceWhere("user_1", { q: "50%_a\\b" }).OR).toContainEqual({
+    expect(invoiceWhere(SCOPE, { q: "50%_a\\b" }).OR).toContainEqual({
       number: { contains: "50\\%\\_a\\\\b", mode: "insensitive" },
     });
   });
 
   it("applies a one-sided range", () => {
-    expect(invoiceWhere("user_1", { from: "2026-01-01" }).issueDate).toEqual({ gte: new Date("2026-01-01T00:00:00Z") });
+    expect(invoiceWhere(SCOPE, { from: "2026-01-01" }).issueDate).toEqual({ gte: new Date("2026-01-01T00:00:00Z") });
   });
 });
 

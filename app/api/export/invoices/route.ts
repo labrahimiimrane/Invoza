@@ -17,7 +17,7 @@ export async function GET(request: NextRequest) {
     const invoices = filterByStatus(rows, filters.status, today);
     return csvResponse(invoiceCsv(invoices, today), exportFilename("invoices", today));
   } catch (error) {
-    // Lets requireUser's redirect to /login through.
+    // Lets the redirects to /login (no session) and /settings (no business) through.
     unstable_rethrow(error);
     console.error("Failed to export invoices", error);
     return exportFailedResponse();

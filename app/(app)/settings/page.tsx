@@ -9,7 +9,9 @@ import { getInvoiceSettings } from "@/lib/invoice-settings";
 export const metadata: Metadata = { title: "Settings - Invoza" };
 
 export default async function SettingsPage() {
-  const [profile, invoiceSettings] = await Promise.all([getBusinessProfile(), getInvoiceSettings()]);
+  const profile = await getBusinessProfile();
+  // Invoice settings belong to a business, so they appear once the first one exists.
+  const invoiceSettings = profile ? await getInvoiceSettings() : null;
 
   return (
     <div className="mx-auto w-full max-w-3xl px-4 py-8 md:px-8">
@@ -25,19 +27,21 @@ export default async function SettingsPage() {
           </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-6">
-          <LogoForm logoUrl={profile?.logoUrl ?? null} hasProfile={profile !== null} />
+          {profile && <LogoForm logoUrl={profile.logoUrl} hasProfile />}
           <BusinessProfileForm profile={profile} currencies={getCurrencyOptions()} />
         </CardContent>
       </Card>
-      <Card className="mt-6">
-        <CardHeader>
-          <CardTitle>Invoice settings</CardTitle>
-          <CardDescription>Numbering, defaults for new invoices, the document template, and the footer printed on every invoice.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <InvoiceSettingsForm settings={invoiceSettings} />
-        </CardContent>
-      </Card>
+      {invoiceSettings && (
+        <Card className="mt-6">
+          <CardHeader>
+            <CardTitle>Invoice settings</CardTitle>
+            <CardDescription>Numbering, defaults for new invoices, the document template, and the footer printed on every invoice.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <InvoiceSettingsForm settings={invoiceSettings} />
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }

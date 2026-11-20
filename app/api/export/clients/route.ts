@@ -10,7 +10,7 @@ export async function GET() {
     // Read the clock only after the data read (cacheComponents rule).
     return csvResponse(clientCsv(clients), exportFilename("clients", todayUTC()));
   } catch (error) {
-    // Lets requireUser's redirect to /login through.
+    // Lets the redirects to /login (no session) and /settings (no business) through.
     unstable_rethrow(error);
     console.error("Failed to export clients", error);
     return exportFailedResponse();

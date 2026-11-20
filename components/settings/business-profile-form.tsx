@@ -17,13 +17,14 @@ const FIELD_ORDER: ProfileField[] = ["name", "email", "phone", "website", "taxId
 type Props = {
   profile: BusinessProfileDTO | null;
   currencies: { code: string; label: string }[];
+  // Defaults to saving the active business; New business passes createBusiness,
+  // which redirects on success.
+  action?: (prevState: SaveBusinessProfileResult | null, formData: FormData) => Promise<SaveBusinessProfileResult>;
+  submitLabel?: string;
 };
 
-export function BusinessProfileForm({ profile, currencies }: Props) {
-  const [state, formAction, pending] = useActionState<SaveBusinessProfileResult | null, FormData>(
-    saveBusinessProfile,
-    null,
-  );
+export function BusinessProfileForm({ profile, currencies, action = saveBusinessProfile, submitLabel }: Props) {
+  const [state, formAction, pending] = useActionState<SaveBusinessProfileResult | null, FormData>(action, null);
   const formRef = useRef<HTMLFormElement>(null);
 
   const saved = state?.success ? state.data : profile;
@@ -132,7 +133,7 @@ export function BusinessProfileForm({ profile, currencies }: Props) {
 
       <div className="flex items-center gap-3">
         <Button type="submit" disabled={pending}>
-          {pending ? "Saving..." : profile || state?.success ? "Save changes" : "Save profile"}
+          {pending ? "Saving..." : (submitLabel ?? (profile || state?.success ? "Save changes" : "Save profile"))}
         </Button>
         <p role="status" className="text-sm text-muted-foreground">
           {state?.success && !pending ? "Profile saved" : ""}

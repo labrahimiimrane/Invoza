@@ -1,7 +1,7 @@
 import { cache } from "react";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { requireUser } from "@/lib/auth-session";
+import { requireBusiness } from "@/lib/business-session";
 import { optionalEmail, optionalText } from "@/lib/validation";
 
 export const CLIENT_FIELDS = ["name", "companyName", "email", "phone", "billingAddress"] as const;
@@ -50,12 +50,12 @@ const CLIENT_SELECT = {
 export async function listClients(): Promise<ClientDTO[]> {
   // Pages are not protected by the (app) layout alone, so every loader checks the
   // session itself.
-  const { id: userId } = await requireUser();
-  return prisma.client.findMany({ where: { userId }, orderBy: { name: "asc" }, select: CLIENT_SELECT });
+  const scope = await requireBusiness();
+  return prisma.client.findMany({ where: scope, orderBy: { name: "asc" }, select: CLIENT_SELECT });
 }
 
 // cache() shares one lookup between generateMetadata and the page in a single render.
 export const getClient = cache(async (id: string): Promise<ClientDTO | null> => {
-  const { id: userId } = await requireUser();
-  return prisma.client.findUnique({ where: { id, userId }, select: CLIENT_SELECT });
+  const scope = await requireBusiness();
+  return prisma.client.findUnique({ where: { id, ...scope }, select: CLIENT_SELECT });
 });

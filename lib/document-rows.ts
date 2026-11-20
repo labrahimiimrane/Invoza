@@ -4,16 +4,17 @@
 import type { InvoiceAmounts } from "@/lib/invoice-math";
 import type { ParsedLine } from "@/lib/line-items-form";
 import { prisma } from "@/lib/prisma";
+import type { BusinessScope } from "@/lib/business-session";
 
 export type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
 
 export const CLIENT_GONE_ERROR = "This client no longer exists. Choose another.";
 
 // Copies the client's details so later client edits don't change the document.
-// Another user's client is treated exactly like a deleted one: null.
-export async function snapshotClient(tx: Tx, userId: string, clientId: string) {
+// Another business's client is treated exactly like a deleted one: null.
+export async function snapshotClient(tx: Tx, scope: BusinessScope, clientId: string) {
   const client = await tx.client.findUnique({
-    where: { id: clientId, userId },
+    where: { id: clientId, ...scope },
     select: { name: true, companyName: true, email: true, billingAddress: true },
   });
   if (!client) return null;
@@ -26,13 +27,13 @@ export async function snapshotClient(tx: Tx, userId: string, clientId: string) {
 }
 
 // serviceId is provenance only: a service deleted meanwhile, or one the user
-// doesn't own, just becomes null.
-export async function itemRows(tx: Tx, userId: string, items: ParsedLine[], amounts: InvoiceAmounts) {
+// doesn't own in this business, just becomes null.
+export async function itemRows(tx: Tx, scope: BusinessScope, items: ParsedLine[], amounts: InvoiceAmounts) {
   const requested = [...new Set(items.flatMap((item) => (item.serviceId ? [item.serviceId] : [])))];
   const existing = new Set(
     requested.length === 0
       ? []
-      : (await tx.service.findMany({ where: { id: { in: requested }, userId }, select: { id: true } })).map((s) => s.id),
+      : (await tx.service.findMany({ where: { id: { in: requested }, ...scope }, select: { id: true } })).map((s) => s.id),
   );
   return items.map((item, position) => ({
     serviceId: item.serviceId && existing.has(item.serviceId) ? item.serviceId : null,

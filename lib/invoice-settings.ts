@@ -4,7 +4,7 @@ import { parsePaymentTerms } from "@/lib/invoice-fields";
 import { DEFAULT_INVOICE_TEMPLATE, INVOICE_TEMPLATE_VALUES, type InvoiceTemplate } from "@/lib/invoice-templates";
 import { RATE_2DP, isRateInRange } from "@/lib/money";
 import { prisma } from "@/lib/prisma";
-import { requireUser } from "@/lib/auth-session";
+import { requireBusiness } from "@/lib/business-session";
 import { optionalText } from "@/lib/validation";
 
 // Shown until a user first saves settings or an invoice, which creates their row.
@@ -120,20 +120,20 @@ export function toInvoiceSettingsDTO(row: {
 export async function getInvoiceSettings(): Promise<InvoiceSettingsDTO> {
   // Pages are not protected by the (app) layout alone, so every loader checks the
   // session itself.
-  const { id: userId } = await requireUser();
-  // Rendering never writes: a user without a row sees the defaults.
-  const row = await prisma.invoiceSettings.findUnique({ where: { userId }, select: SETTINGS_SELECT });
+  const scope = await requireBusiness();
+  // Rendering never writes: a business without a row sees the defaults.
+  const row = await prisma.invoiceSettings.findUnique({ where: scope, select: SETTINGS_SELECT });
   return row ? toInvoiceSettingsDTO(row) : DEFAULT_INVOICE_SETTINGS;
 }
 
-// The largest n such that one of the user's invoice numbers is exactly `prefix`
+// The largest n such that one of the business's invoice numbers is exactly `prefix`
 // followed by digits that parse to n; 0 when there is none. Other numbering schemes are ignored.
 export async function highestUsedNumber(
-  userId: string,
+  businessId: string,
   prefix: string,
   db: Prisma.TransactionClient = prisma,
 ): Promise<number> {
-  const rows = await db.invoice.findMany({ where: { userId, number: { startsWith: prefix } }, select: { number: true } });
+  const rows = await db.invoice.findMany({ where: { businessId, number: { startsWith: prefix } }, select: { number: true } });
   let max = 0;
   for (const { number } of rows) {
     const rest = number.slice(prefix.length);

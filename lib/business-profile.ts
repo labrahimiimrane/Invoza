@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { requireUser } from "@/lib/auth-session";
+import { getBusinessContext } from "@/lib/business-session";
 import { logoUrl } from "@/lib/logo";
 import { optionalEmail, optionalText } from "@/lib/validation";
 
@@ -76,9 +76,12 @@ export function toBusinessProfileDTO({ logoUpdatedAt, ...profile }: ProfileRow):
 export async function getBusinessProfile(): Promise<BusinessProfileDTO | null> {
   // Pages are not protected by the (app) layout alone, so every loader checks the
   // session itself.
-  const { id: userId } = await requireUser();
-  const row = await prisma.businessProfile.findUnique({
-    where: { userId },
+  // The active business, or null before the user has created one (Settings then
+  // offers to create it, so this never redirects).
+  const { user, active } = await getBusinessContext();
+  if (!active) return null;
+  const row = await prisma.businessProfile.findFirst({
+    where: { id: active.id, userId: user.id },
     select: PROFILE_SELECT,
   });
   return row ? toBusinessProfileDTO(row) : null;

@@ -1,7 +1,7 @@
 import { cache } from "react";
 import { z } from "zod";
 import { type DiscountType, type EstimateStatus } from "@/app/generated/prisma/client";
-import { requireUser } from "@/lib/auth-session";
+import { requireBusiness } from "@/lib/business-session";
 import { isCurrencyCode } from "@/lib/business-profile";
 import {
   ESTIMATE_FIELDS,
@@ -147,9 +147,9 @@ const LIST_SELECT = {
 
 export async function listEstimates(): Promise<EstimateListItem[]> {
   // Pages are not protected by the (app) layout alone, so every loader checks the session.
-  const { id: userId } = await requireUser();
+  const scope = await requireBusiness();
   const rows = await prisma.estimate.findMany({
-    where: { userId },
+    where: scope,
     orderBy: [{ issueDate: "desc" }, { createdAt: "desc" }],
     select: LIST_SELECT,
   });
@@ -164,10 +164,10 @@ export async function listEstimates(): Promise<EstimateListItem[]> {
 // cache() shares one lookup between generateMetadata and the page in a single render.
 // Another user's estimate is a miss, exactly like a missing one.
 export const getEstimate = cache(async (id: string): Promise<EstimateDetail | null> => {
-  const { id: userId } = await requireUser();
+  const scope = await requireBusiness();
   if (!isValidId(id)) return null;
   const row = await prisma.estimate.findUnique({
-    where: { id, userId },
+    where: { id, ...scope },
     select: {
       ...LIST_SELECT,
       clientId: true,

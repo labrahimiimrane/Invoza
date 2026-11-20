@@ -14,7 +14,7 @@ import {
 import { parseForm } from "@/lib/form";
 import { LOGO_ERRORS, LOGO_MAX_BYTES, logoUrl, validateLogo } from "@/lib/logo";
 import { prisma } from "@/lib/prisma";
-import { requireUser } from "@/lib/auth-session";
+import { getBusinessContext, requireBusiness, setActiveBusinessCookie } from "@/lib/business-session";
 import {
   PROFILE_FIELDS,
   PROFILE_SELECT,
@@ -28,7 +28,8 @@ export async function saveBusinessProfile(
   _prevState: SaveBusinessProfileResult | null,
   formData: FormData,
 ): Promise<SaveBusinessProfileResult> {
-  const { id: userId } = await requireUser();
+  // Edits the active business; before the user has one, this creates their first.
+  const { user, active } = await getBusinessContext();
   const values = Object.fromEntries(
     PROFILE_FIELDS.map((field) => {
       const value = formData.get(field);
@@ -47,13 +48,23 @@ export async function saveBusinessProfile(
   }
 
   try {
-    const row = await prisma.businessProfile.upsert({
-      where: { userId },
-      create: { userId, ...parsed.data },
-      update: parsed.data,
-      select: PROFILE_SELECT,
-    });
-    revalidatePath("/settings");
+    let row;
+    if (active) {
+      row = await prisma.businessProfile.update({
+        where: { id: active.id, userId: user.id },
+        data: parsed.data,
+        select: PROFILE_SELECT,
+      });
+    } else {
+      const { id, ...created } = await prisma.businessProfile.create({
+        data: { userId: user.id, ...parsed.data },
+        select: { ...PROFILE_SELECT, id: true },
+      });
+      await setActiveBusinessCookie(id);
+      row = created;
+    }
+    // The sidebar shows the business name.
+    revalidatePath("/", "layout");
     return { success: true, data: toBusinessProfileDTO(row) };
   } catch (error) {
     console.error("Failed to save business profile", error);
@@ -68,7 +79,7 @@ export async function saveInvoiceSettings(
   _prevState: SaveInvoiceSettingsResult | null,
   formData: FormData,
 ): Promise<SaveInvoiceSettingsResult> {
-  const { id: userId } = await requireUser();
+  const scope = await requireBusiness();
   const parsed = parseForm(invoiceSettingsSchema, INVOICE_SETTINGS_FIELDS, formData);
   if (!parsed.ok) {
     return { success: false, error: "Please fix the highlighted fields.", fieldErrors: parsed.fieldErrors, values: parsed.values };
@@ -88,15 +99,15 @@ export async function saveInvoiceSettings(
   try {
     const row = await prisma.$transaction(async (tx) => {
       // The next number must not reuse one already issued with this prefix.
-      const max = await highestUsedNumber(userId, numberPrefix, tx);
+      const max = await highestUsedNumber(scope.businessId, numberPrefix, tx);
       if (nextNumber <= max) {
         throw new NumberingError(
           `Must be greater than ${max}: ${formatInvoiceNumber(numberPrefix, max)} already exists.`,
         );
       }
       return tx.invoiceSettings.upsert({
-        where: { userId },
-        create: { userId, ...fields },
+        where: { businessId: scope.businessId },
+        create: { ...scope, ...fields },
         update: fields,
         select: SETTINGS_SELECT,
       });
@@ -122,7 +133,7 @@ export async function saveInvoiceSettings(
 export type LogoResult = { success: true; data: { logoUrl: string | null } } | { success: false; error: string };
 
 export async function uploadLogo(_prevState: LogoResult | null, formData: FormData): Promise<LogoResult> {
-  const { id: userId } = await requireUser();
+  const { user, active } = await getBusinessContext();
   const file = formData.get("logo");
   if (!(file instanceof File) || file.size === 0) return { success: false, error: LOGO_ERRORS.missing };
   // Check the declared size before reading the bytes into memory.
@@ -132,9 +143,10 @@ export async function uploadLogo(_prevState: LogoResult | null, formData: FormDa
   const checked = validateLogo(bytes);
   if (!checked.ok) return { success: false, error: checked.error };
 
+  if (!active) return { success: false, error: "Save your business profile before adding a logo" };
   try {
     const { logoUpdatedAt } = await prisma.businessProfile.update({
-      where: { userId },
+      where: { id: active.id, userId: user.id },
       data: { logo: bytes, logoType: checked.type, logoUpdatedAt: new Date() },
       select: { logoUpdatedAt: true },
     });
@@ -150,11 +162,11 @@ export async function uploadLogo(_prevState: LogoResult | null, formData: FormDa
 }
 
 export async function removeLogo(): Promise<LogoResult> {
-  const { id: userId } = await requireUser();
+  const { user, active } = await getBusinessContext();
   try {
-    // updateMany: a missing profile has no logo, so removing is a no-op.
+    // updateMany: without a business there is no logo, so removing is a no-op.
     await prisma.businessProfile.updateMany({
-      where: { userId },
+      where: { id: active?.id ?? "", userId: user.id },
       data: { logo: null, logoType: null, logoUpdatedAt: null },
     });
     revalidatePath("/settings");

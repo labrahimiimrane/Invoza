@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { Prisma } from "@/app/generated/prisma/client";
-import { requireUser } from "@/lib/auth-session";
+import { requireBusiness, type BusinessScope } from "@/lib/business-session";
 import { CLIENT_GONE_ERROR, itemRows, snapshotClient, type Tx } from "@/lib/document-rows";
 import { formatEstimateNumber, type EstimateFailure } from "@/lib/estimate-fields";
 import { isSettableEstimateStatus, type UpdateEstimateStatusResult } from "@/lib/estimate-status";
@@ -24,8 +24,8 @@ class EstimateInputError extends Error {
 }
 
 // Another user's client is treated exactly like a deleted one.
-async function clientSnapshot(tx: Tx, userId: string, clientId: string) {
-  const client = await snapshotClient(tx, userId, clientId);
+async function clientSnapshot(tx: Tx, scope: BusinessScope, clientId: string) {
+  const client = await snapshotClient(tx, scope, clientId);
   if (!client) {
     throw new EstimateInputError({ success: false, error: INVALID_ERROR, fieldErrors: { clientId: CLIENT_GONE_ERROR } });
   }
@@ -48,7 +48,7 @@ const headerData = ({ clientId, currency, issueDate, expiryDate, notes, discount
 });
 
 export async function createEstimate(_prevState: EstimateFailure | null, formData: FormData): Promise<EstimateFailure> {
-  const { id: userId } = await requireUser();
+  const scope = await requireBusiness();
   const parsed = parseEstimateForm(formData);
   if (!parsed.ok) return parsed.result;
 
@@ -56,18 +56,18 @@ export async function createEstimate(_prevState: EstimateFailure | null, formDat
   try {
     id = await prisma.$transaction(async (tx) => {
       // A profile is required for the "From" details.
-      const profile = await tx.businessProfile.findUnique({ where: { userId }, select: { id: true } });
+      const profile = await tx.businessProfile.findFirst({ where: { id: scope.businessId, userId: scope.userId }, select: { id: true } });
       if (!profile) throw new EstimateInputError({ success: false, error: NO_PROFILE_ERROR });
 
-      const client = await clientSnapshot(tx, userId, parsed.data.clientId);
-      const items = await itemRows(tx, userId, parsed.data.items, parsed.data.amounts);
+      const client = await clientSnapshot(tx, scope, parsed.data.clientId);
+      const items = await itemRows(tx, scope, parsed.data.items, parsed.data.amounts);
 
       // Taking the number last means an invalid save never consumes one; the row
       // lock taken by this upsert serialises concurrent saves. The counter only
       // increments, so numbers are never reused, even after a delete.
       const settings = await tx.invoiceSettings.upsert({
-        where: { userId },
-        create: { userId, nextEstimateNumber: 2 },
+        where: { businessId: scope.businessId },
+        create: { ...scope, nextEstimateNumber: 2 },
         update: { nextEstimateNumber: { increment: 1 } },
         select: { nextEstimateNumber: true },
       });
@@ -75,7 +75,7 @@ export async function createEstimate(_prevState: EstimateFailure | null, formDat
       const number = formatEstimateNumber(settings.nextEstimateNumber - 1);
       try {
         const estimate = await tx.estimate.create({
-          data: { ...headerData(parsed.data), ...client, userId, number, items: { create: items } },
+          data: { ...headerData(parsed.data), ...client, ...scope, number, items: { create: items } },
           select: { id: true },
         });
         return estimate.id;
@@ -98,24 +98,24 @@ export async function createEstimate(_prevState: EstimateFailure | null, formDat
 }
 
 export async function updateEstimate(id: string, _prevState: unknown, formData: FormData): Promise<EstimateFailure> {
-  const { id: userId } = await requireUser();
+  const scope = await requireBusiness();
   const parsed = parseEstimateForm(formData);
   if (!parsed.ok) return parsed.result;
   if (!isValidId(id)) return { success: false, error: GONE_ERROR };
 
   try {
     await prisma.$transaction(async (tx) => {
-      const current = await tx.estimate.findUnique({ where: { id, userId }, select: { clientId: true } });
+      const current = await tx.estimate.findUnique({ where: { id, ...scope }, select: { clientId: true } });
       if (!current) throw new EstimateInputError({ success: false, error: GONE_ERROR });
 
       // Keep the stored client details unless a different client was picked.
       const client =
-        current.clientId === parsed.data.clientId ? {} : await clientSnapshot(tx, userId, parsed.data.clientId);
-      const items = await itemRows(tx, userId, parsed.data.items, parsed.data.amounts);
+        current.clientId === parsed.data.clientId ? {} : await clientSnapshot(tx, scope, parsed.data.clientId);
+      const items = await itemRows(tx, scope, parsed.data.items, parsed.data.amounts);
 
       // Number and status never change here; the last save wins.
       await tx.estimate.update({
-        where: { id, userId },
+        where: { id, ...scope },
         data: { ...headerData(parsed.data), ...client, items: { deleteMany: {}, create: items } },
         select: { id: true },
       });
@@ -136,12 +136,12 @@ export async function updateEstimate(id: string, _prevState: unknown, formData: 
 }
 
 export async function deleteEstimate(id: string): Promise<EstimateFailure> {
-  const { id: userId } = await requireUser();
+  const scope = await requireBusiness();
   // Deleting is idempotent: a missing or already-deleted estimate counts as success.
   // Line items cascade; numbers are never reused because the counter only increments.
   if (isValidId(id)) {
     try {
-      await prisma.estimate.deleteMany({ where: { id, userId } });
+      await prisma.estimate.deleteMany({ where: { id, ...scope } });
     } catch (error) {
       console.error("Failed to delete estimate", error);
       return { success: false, error: "Couldn't delete the estimate. Try again." };
@@ -158,14 +158,14 @@ export async function updateEstimateStatus(
   _prevState: unknown,
   formData: FormData,
 ): Promise<UpdateEstimateStatusResult> {
-  const { id: userId } = await requireUser();
+  const scope = await requireBusiness();
   // Expired is derived from the expiry date, so it is never accepted here.
   const status = formData.get("status");
   if (!isSettableEstimateStatus(status)) return { success: false, error: "Choose Draft, Sent, Accepted or Declined." };
   if (!isValidId(id)) return { success: false, error: GONE_ERROR };
 
   try {
-    const { count } = await prisma.estimate.updateMany({ where: { id, userId }, data: { status } });
+    const { count } = await prisma.estimate.updateMany({ where: { id, ...scope }, data: { status } });
     if (count === 0) return { success: false, error: GONE_ERROR };
   } catch (error) {
     console.error("Failed to update estimate status", error);

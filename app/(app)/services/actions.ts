@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { isValidId, parseForm } from "@/lib/form";
 import { prisma } from "@/lib/prisma";
-import { requireUser } from "@/lib/auth-session";
+import { requireBusiness } from "@/lib/business-session";
 import {
   SERVICE_FIELDS,
   serviceSchema,
@@ -20,13 +20,13 @@ export async function createService(
   _prevState: ServiceFormResult | null,
   formData: FormData,
 ): Promise<ServiceFormResult> {
-  const { id: userId } = await requireUser();
+  const scope = await requireBusiness();
   const parsed = parseForm(serviceSchema, SERVICE_FIELDS, formData);
   if (!parsed.ok) return { success: false, error: INVALID_ERROR, fieldErrors: parsed.fieldErrors, values: parsed.values };
 
   try {
     // Validated decimal strings go straight into the Decimal columns.
-    await prisma.service.create({ data: { ...parsed.data, userId }, select: { id: true } });
+    await prisma.service.create({ data: { ...parsed.data, ...scope }, select: { id: true } });
   } catch (error) {
     console.error("Failed to create service", error);
     return { success: false, error: SAVE_ERROR, values: parsed.values };
@@ -41,13 +41,13 @@ export async function updateService(
   _prevState: ServiceFormResult | null,
   formData: FormData,
 ): Promise<ServiceFormResult> {
-  const { id: userId } = await requireUser();
+  const scope = await requireBusiness();
   const parsed = parseForm(serviceSchema, SERVICE_FIELDS, formData);
   if (!parsed.ok) return { success: false, error: INVALID_ERROR, fieldErrors: parsed.fieldErrors, values: parsed.values };
   if (!isValidId(id)) return { success: false, error: GONE_ERROR, values: parsed.values };
 
   try {
-    const { count } = await prisma.service.updateMany({ where: { id, userId }, data: parsed.data });
+    const { count } = await prisma.service.updateMany({ where: { id, ...scope }, data: parsed.data });
     if (count === 0) return { success: false, error: GONE_ERROR, values: parsed.values };
   } catch (error) {
     console.error("Failed to update service", error);
@@ -60,11 +60,11 @@ export async function updateService(
 }
 
 export async function deleteService(id: string): Promise<DeleteServiceResult> {
-  const { id: userId } = await requireUser();
+  const scope = await requireBusiness();
   // Deleting is idempotent: a missing or already-deleted service counts as success.
   if (isValidId(id)) {
     try {
-      await prisma.service.deleteMany({ where: { id, userId } });
+      await prisma.service.deleteMany({ where: { id, ...scope } });
     } catch (error) {
       console.error("Failed to delete service", error);
       return { success: false, error: "Couldn't delete the service. Try again." };
