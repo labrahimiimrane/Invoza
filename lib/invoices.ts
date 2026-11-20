@@ -6,26 +6,28 @@ import { listClients } from "@/lib/clients";
 import { isValidId } from "@/lib/form";
 import {
   INVOICE_FIELDS,
-  MAX_LINES,
   DUE_DATE_TOO_LATE_ERROR,
   addDays,
   isCalendarDate,
-  isValidQuantity,
   parsePaymentTerms,
   type DiscountField,
   type InvoiceFailure,
   type InvoiceField,
   type LineField,
 } from "@/lib/invoice-fields";
+import { type DiscountInput, type InvoiceAmounts } from "@/lib/invoice-math";
 import {
-  DISCOUNT_TOO_LARGE_ERROR,
-  calculateInvoice,
-  parseDiscount,
-  type DiscountInput,
-  type InvoiceAmounts,
-} from "@/lib/invoice-math";
+  INVALID_ERROR,
+  ITEMS_READ_ERROR,
+  checkedAmounts,
+  collectIssues,
+  dateField,
+  formReader,
+  parseLinesAndDiscount,
+  toDate,
+  type ParsedLine,
+} from "@/lib/line-items-form";
 import { invoiceWhere, type InvoiceFilters } from "@/lib/invoice-filters";
-import { DECIMAL_2DP, RATE_2DP, isRateInRange } from "@/lib/money";
 import {
   mergeActivity,
   revenueMonths,
@@ -39,13 +41,10 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth-session";
 import { getInvoiceSettings } from "@/lib/invoice-settings";
 import { listServices } from "@/lib/services";
-import { isUnitType, type UnitType } from "@/lib/units";
+import { type UnitType } from "@/lib/units";
 import { optionalText } from "@/lib/validation";
 
-export const INVALID_ERROR = "Please fix the highlighted fields.";
-const ITEMS_READ_ERROR = "Something went wrong reading the line items. Try again.";
-
-const dateField = z.string().trim().refine(isCalendarDate, "Enter a valid date");
+export { INVALID_ERROR } from "@/lib/line-items-form";
 
 const headerSchema = z
   .object({
@@ -62,35 +61,6 @@ const headerSchema = z
     message: "Due date can't be before the issue date",
   });
 
-const lineSchema = z.object({
-  serviceId: z
-    .string()
-    .refine((value) => value === "" || isValidId(value), "Choose a service or Custom item")
-    .transform((value) => (value === "" ? null : value)),
-  description: z.string().trim().min(1, "Describe this line").max(500, "Description must be 500 characters or fewer"),
-  quantity: z
-    .string()
-    .trim()
-    .refine(isValidQuantity, "Enter a quantity greater than 0, up to 2 decimals"),
-  // "" (or absent, from older forms) means no unit.
-  unitType: z
-    .string()
-    .optional()
-    .default("")
-    .refine((value) => value === "" || isUnitType(value), "Choose a unit or No unit")
-    .transform((value): UnitType | null => (value === "" ? null : (value as UnitType))),
-  unitPrice: z.string().trim().regex(DECIMAL_2DP, "Enter an amount like 150 or 150.50"),
-  taxRate: z
-    .string()
-    .trim()
-    .refine((value) => RATE_2DP.test(value) && isRateInRange(value), "Enter a rate between 0 and 100, up to 2 decimals"),
-});
-
-const itemsSchema = z
-  .array(lineSchema)
-  .min(1, "Please add at least one line item.")
-  .max(MAX_LINES, `An invoice can have up to ${MAX_LINES} lines.`);
-
 export type ParsedInvoice = {
   clientId: string;
   currency: string;
@@ -100,33 +70,14 @@ export type ParsedInvoice = {
   paymentTermsDays: number | null;
   paymentInstructions: string | null;
   discount: DiscountInput | null;
-  items: z.output<typeof lineSchema>[];
+  items: ParsedLine[];
   amounts: InvoiceAmounts;
-};
-
-const toDate = (value: string) => new Date(`${value}T00:00:00Z`);
-
-const collect = (issues: z.core.$ZodIssue[], prefix: string[], into: Record<string, string>) => {
-  for (const issue of issues) {
-    const key = [...prefix, ...issue.path.map(String)].join(".");
-    into[key || "items"] ??= issue.message;
-  }
 };
 
 export function parseInvoiceForm(
   formData: FormData,
 ): { ok: true; data: ParsedInvoice } | { ok: false; result: InvoiceFailure } {
-  const read = (name: string) => {
-    const value = formData.get(name);
-    return typeof value === "string" ? value : "";
-  };
-
-  let rawItems: unknown;
-  try {
-    rawItems = JSON.parse(read("items"));
-  } catch {
-    return { ok: false, result: { success: false, error: ITEMS_READ_ERROR } };
-  }
+  const read = formReader(formData);
 
   const fieldErrors: Record<string, string> = {};
   const terms = parsePaymentTerms(read("paymentTerms"));
@@ -140,7 +91,7 @@ export function parseInvoiceForm(
   if (termsApply) headerInput.dueDate = addDays(headerInput.issueDate.trim(), termsDays);
   const header = headerSchema.safeParse(headerInput);
   if (!header.success) {
-    collect(header.error.issues, [], fieldErrors);
+    collectIssues(header.error.issues, [], fieldErrors);
     if (termsDays !== null && fieldErrors.dueDate) {
       // A derived date can only fail by passing year 9999; report it on the terms.
       delete fieldErrors.dueDate;
@@ -148,35 +99,15 @@ export function parseInvoiceForm(
     }
   }
 
-  const items = itemsSchema.safeParse(rawItems);
-  if (!items.success) {
-    // A non-array payload or wrong-typed line is a client bug, not user input.
-    const malformed = items.error.issues.some(
-      (issue) => issue.code === "invalid_type" && (issue.path.length === 0 || issue.path.length === 2),
-    );
-    if (malformed) return { ok: false, result: { success: false, error: ITEMS_READ_ERROR } };
-    collect(items.error.issues, ["items"], fieldErrors);
-  }
+  const lines = parseLinesAndDiscount(read, "invoice", fieldErrors);
+  if (lines.status === "unreadable") return { ok: false, result: { success: false, error: ITEMS_READ_ERROR } };
 
-  const discount = parseDiscount(read("discountType"), read("discountValue"));
-  if (!discount.ok) fieldErrors.discountValue = discount.error;
-
-  if (!header.success || !terms.ok || !items.success || !discount.ok) {
+  if (!header.success || !terms.ok || lines.status !== "ok") {
     return { ok: false, result: { success: false, error: INVALID_ERROR, fieldErrors } };
   }
 
-  const amounts = calculateInvoice(items.data, discount.discount);
-  if (amounts.discountTooLarge) {
-    fieldErrors.discountValue = DISCOUNT_TOO_LARGE_ERROR;
-    return { ok: false, result: { success: false, error: INVALID_ERROR, fieldErrors } };
-  }
-  if (amounts.oversizedLines.length > 0) {
-    for (const index of amounts.oversizedLines) fieldErrors[`items.${index}.unitPrice`] = "This line total is too large";
-    return { ok: false, result: { success: false, error: INVALID_ERROR, fieldErrors } };
-  }
-  if (amounts.oversizedTotal) {
-    return { ok: false, result: { success: false, error: "The invoice total is too large." } };
-  }
+  const checked = checkedAmounts(lines.items, lines.discount, "invoice");
+  if (!checked.ok) return { ok: false, result: checked.result };
 
   return {
     ok: true,
@@ -188,9 +119,9 @@ export function parseInvoiceForm(
       notes: header.data.notes,
       paymentTermsDays: termsDays,
       paymentInstructions: header.data.paymentInstructions,
-      discount: discount.discount,
-      items: items.data,
-      amounts,
+      discount: lines.discount,
+      items: lines.items,
+      amounts: checked.amounts,
     },
   };
 }

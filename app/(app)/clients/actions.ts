@@ -67,9 +67,9 @@ export async function deleteClient(id: string): Promise<DeleteClientResult> {
     try {
       await prisma.client.deleteMany({ where: { id, userId } });
     } catch (error) {
-      // Invoices reference clients with onDelete: Restrict, so Postgres refuses the delete.
+      // Invoices and estimates reference clients with onDelete: Restrict, so Postgres refuses the delete.
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003") {
-        return { success: false, error: "This client has invoices, so it can't be deleted." };
+        return { success: false, error: "This client has invoices or estimates, so it can't be deleted." };
       }
       console.error("Failed to delete client", error);
       return { success: false, error: "Couldn't delete the client. Try again." };

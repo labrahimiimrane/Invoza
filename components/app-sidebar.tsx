@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense } from "react";
-import { FileTextIcon, LayoutDashboardIcon, LogOutIcon, PackageIcon, SettingsIcon, UsersIcon } from "lucide-react";
+import { ClipboardListIcon, FileTextIcon, LayoutDashboardIcon, LogOutIcon, PackageIcon, SettingsIcon, UsersIcon } from "lucide-react";
 import { signOut } from "@/app/(auth)/actions";
 import {
   Sidebar,
@@ -24,6 +24,7 @@ const NAV_ITEMS = [
   { href: "/invoices", label: "Invoices", icon: FileTextIcon },
   { href: "/clients", label: "Clients", icon: UsersIcon },
   { href: "/services", label: "Services", icon: PackageIcon },
+  { href: "/estimates", label: "Estimates", icon: ClipboardListIcon },
   { href: "/settings", label: "Settings", icon: SettingsIcon },
 ];
 

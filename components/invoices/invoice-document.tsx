@@ -20,9 +20,11 @@ export type InvoiceDocumentLine = {
 };
 
 export type InvoiceDocumentData = {
+  // An estimate reads "ESTIMATE" and labels dueDate as the expiry date. Defaults to invoice.
+  kind?: "invoice" | "estimate";
   number: string | null;
   issueDate: string | null; // YYYY-MM-DD
-  dueDate: string | null; // YYYY-MM-DD
+  dueDate: string | null; // YYYY-MM-DD; an estimate's expiry date
   // "Net 30" or "Due on receipt"; null hides the item.
   paymentTerms: string | null;
   currency: string;
@@ -62,13 +64,14 @@ const Heading = ({ children }: { children: ReactNode }) => (
 export function InvoiceDocument({ data }: { data: InvoiceDocumentData }) {
   const money = (amount: string) => formatMoney(amount, data.currency);
   const date = (value: string | null) => (value ? formatDate(value) : <Muted>Not set</Muted>);
+  const estimate = data.kind === "estimate";
 
   return (
     <article className="grid gap-8 rounded-xl border bg-card p-6 text-sm text-card-foreground shadow-sm sm:p-10 print:rounded-none print:border-0 print:bg-transparent print:p-0 print:text-black print:shadow-none">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <p className="text-lg font-semibold break-words">{data.from?.name ?? <Muted>Your business</Muted>}</p>
         <div className="text-right">
-          <h2 className="text-2xl font-bold tracking-tight">INVOICE</h2>
+          <h2 className="text-2xl font-bold tracking-tight">{estimate ? "ESTIMATE" : "INVOICE"}</h2>
           <p className="mt-1 tabular-nums">{data.number ?? <Muted>Assigned when saved</Muted>}</p>
         </div>
       </header>
@@ -113,7 +116,7 @@ export function InvoiceDocument({ data }: { data: InvoiceDocumentData }) {
           <dd className="mt-1">{date(data.issueDate)}</dd>
         </div>
         <div>
-          <dt className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">Due date</dt>
+          <dt className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">{estimate ? "Expiry date" : "Due date"}</dt>
           <dd className="mt-1">{date(data.dueDate)}</dd>
         </div>
         {data.paymentTerms && (

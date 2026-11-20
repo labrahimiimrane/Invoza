@@ -8,10 +8,9 @@ import { formatInvoiceNumber, type CreateInvoiceResult, type InvoiceFailure } fr
 import { isSettableStatus, type UpdateStatusResult } from "@/lib/invoice-status";
 import { INVALID_ERROR, parseInvoiceForm, type ParsedInvoice } from "@/lib/invoices";
 import { CANCEL_LOCKED_ERROR, checkInvoiceEdit, DRAFT_LOCKED_ERROR, paymentBalance } from "@/lib/payments";
+import { CLIENT_GONE_ERROR, itemRows, snapshotClient, type Tx } from "@/lib/document-rows";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth-session";
-
-type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
 
 const NO_PROFILE_ERROR = "Add your business profile in Settings before creating invoices.";
 const SAVE_ERROR = "Couldn't save the invoice. Try again.";
@@ -24,48 +23,13 @@ class InvoiceInputError extends Error {
   }
 }
 
-// Copies the client's details onto the invoice so later client edits don't change it.
 // Another user's client is treated exactly like a deleted one.
-async function snapshotClient(tx: Tx, userId: string, clientId: string) {
-  const client = await tx.client.findUnique({
-    where: { id: clientId, userId },
-    select: { name: true, companyName: true, email: true, billingAddress: true },
-  });
+async function clientSnapshot(tx: Tx, userId: string, clientId: string) {
+  const client = await snapshotClient(tx, userId, clientId);
   if (!client) {
-    throw new InvoiceInputError({
-      success: false,
-      error: INVALID_ERROR,
-      fieldErrors: { clientId: "This client no longer exists. Choose another." },
-    });
+    throw new InvoiceInputError({ success: false, error: INVALID_ERROR, fieldErrors: { clientId: CLIENT_GONE_ERROR } });
   }
-  return {
-    clientName: client.name,
-    clientCompanyName: client.companyName,
-    clientEmail: client.email,
-    clientBillingAddress: client.billingAddress,
-  };
-}
-
-// serviceId is provenance only: a service deleted meanwhile, or one the user
-// doesn't own, just becomes null.
-async function itemRows(tx: Tx, userId: string, { items, amounts }: ParsedInvoice) {
-  const requested = [...new Set(items.flatMap((item) => (item.serviceId ? [item.serviceId] : [])))];
-  const existing = new Set(
-    requested.length === 0
-      ? []
-      : (await tx.service.findMany({ where: { id: { in: requested }, userId }, select: { id: true } })).map((s) => s.id),
-  );
-  return items.map((item, position) => ({
-    serviceId: item.serviceId && existing.has(item.serviceId) ? item.serviceId : null,
-    description: item.description,
-    quantity: item.quantity,
-    unitType: item.unitType,
-    unitPrice: item.unitPrice,
-    taxRate: item.taxRate,
-    lineTotal: amounts.lines[position].lineTotal,
-    discountAllocation: amounts.lines[position].discountAllocation,
-    position,
-  }));
+  return client;
 }
 
 const headerData = ({
@@ -110,8 +74,8 @@ export async function createInvoice(
       const profile = await tx.businessProfile.findUnique({ where: { userId }, select: { id: true } });
       if (!profile) throw new InvoiceInputError({ success: false, error: NO_PROFILE_ERROR });
 
-      const client = await snapshotClient(tx, userId, parsed.data.clientId);
-      const items = await itemRows(tx, userId, parsed.data);
+      const client = await clientSnapshot(tx, userId, parsed.data.clientId);
+      const items = await itemRows(tx, userId, parsed.data.items, parsed.data.amounts);
 
       // Taking the number last means an invalid save never consumes one; the row
       // lock taken by this upsert serialises concurrent saves. A user's first
@@ -169,8 +133,8 @@ export async function updateInvoice(
 
       // Keep the stored client details unless a different client was picked.
       const client =
-        current.clientId === parsed.data.clientId ? {} : await snapshotClient(tx, userId, parsed.data.clientId);
-      const items = await itemRows(tx, userId, parsed.data);
+        current.clientId === parsed.data.clientId ? {} : await clientSnapshot(tx, userId, parsed.data.clientId);
+      const items = await itemRows(tx, userId, parsed.data.items, parsed.data.amounts);
 
       // Number and status never change here; the last save wins.
       await tx.invoice.update({
