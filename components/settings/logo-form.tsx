@@ -28,14 +28,16 @@ export function LogoForm({ logoUrl, hasProfile }: Props) {
   // Which form is pending; state still holds the previous result until it settles.
   const [submitting, setSubmitting] = useState<Intent>("upload");
   const [fileError, setFileError] = useState<string | null>(null);
-  // The state whose error the user has since dismissed by picking another file.
+  // The result whose message (error or status) the user has since dismissed by
+  // picking another file.
   const [dismissed, setDismissed] = useState<State>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const failed = state && !state.result.success && state !== dismissed ? state : null;
   const uploadError = fileError ?? (failed?.intent === "upload" && !failed.result.success ? failed.result.error : null);
   const removeError = failed?.intent === "remove" && !failed.result.success ? failed.result.error : null;
-  const status = state?.result.success && !pending ? (state.intent === "upload" ? "Logo saved" : "Logo removed") : "";
+  const status =
+    state?.result.success && state !== dismissed && !pending ? (state.intent === "upload" ? "Logo saved" : "Logo removed") : "";
 
   useEffect(() => {
     if (state?.intent === "upload" && !state.result.success) inputRef.current?.focus();
