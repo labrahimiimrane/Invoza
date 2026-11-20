@@ -12,12 +12,8 @@ export const RANGE_ERROR = "Start date must be on or before the end date";
 
 export type SearchParams = Record<string, string | string[] | undefined>;
 
-export type InvoiceFilters = {
-  q?: string;
-  clientId?: string;
-  currency?: string;
-  status?: DisplayStatus;
-  // Applied issue-date bounds, inclusive, YYYY-MM-DD. Left out on a reversed range.
+export type DateRange = {
+  // Applied bounds, inclusive, YYYY-MM-DD. Left out on a reversed range.
   from?: string;
   to?: string;
   // Valid dates as entered, for the inputs to redisplay even when not applied.
@@ -26,14 +22,41 @@ export type InvoiceFilters = {
   rangeError?: string;
 };
 
+export type InvoiceFilters = DateRange & {
+  q?: string;
+  clientId?: string;
+  currency?: string;
+  status?: DisplayStatus;
+};
+
 const isDisplayStatus = (value: string): value is DisplayStatus => Object.hasOwn(STATUS_LABELS, value);
 
-export function parseInvoiceFilters(params: SearchParams): InvoiceFilters {
-  const read = (name: string) => {
-    const value = params[name];
-    return (Array.isArray(value) ? value[0] : value)?.trim() ?? "";
-  };
+const reader = (params: SearchParams) => (name: string) => {
+  const value = params[name];
+  return (Array.isArray(value) ? value[0] : value)?.trim() ?? "";
+};
 
+// The from/to params. Invalid dates are dropped; a reversed range keeps both
+// inputs for redisplay but applies neither bound.
+export function parseDateRange(params: SearchParams): DateRange {
+  const read = reader(params);
+  const range: DateRange = {};
+  const from = read("from");
+  const to = read("to");
+  if (isCalendarDate(from)) range.fromInput = from;
+  if (isCalendarDate(to)) range.toInput = to;
+  // ISO dates compare correctly as strings.
+  if (range.fromInput && range.toInput && range.fromInput > range.toInput) {
+    range.rangeError = RANGE_ERROR;
+  } else {
+    if (range.fromInput) range.from = range.fromInput;
+    if (range.toInput) range.to = range.toInput;
+  }
+  return range;
+}
+
+export function parseInvoiceFilters(params: SearchParams): InvoiceFilters {
+  const read = reader(params);
   const filters: InvoiceFilters = {};
   const q = read("q").slice(0, MAX_SEARCH_LENGTH).trim();
   if (q) filters.q = q;
@@ -43,19 +66,7 @@ export function parseInvoiceFilters(params: SearchParams): InvoiceFilters {
   if (currency && isCurrencyCode(currency)) filters.currency = currency;
   const status = read("status");
   if (isDisplayStatus(status)) filters.status = status;
-
-  const from = read("from");
-  const to = read("to");
-  if (isCalendarDate(from)) filters.fromInput = from;
-  if (isCalendarDate(to)) filters.toInput = to;
-  // ISO dates compare correctly as strings.
-  if (filters.fromInput && filters.toInput && filters.fromInput > filters.toInput) {
-    filters.rangeError = RANGE_ERROR;
-  } else {
-    if (filters.fromInput) filters.from = filters.fromInput;
-    if (filters.toInput) filters.to = filters.toInput;
-  }
-  return filters;
+  return { ...filters, ...parseDateRange(params) };
 }
 
 export const hasActiveFilters = (filters: InvoiceFilters) =>

@@ -29,7 +29,7 @@ import {
   toDate,
   type ParsedLine,
 } from "@/lib/line-items-form";
-import { invoiceWhere, type InvoiceFilters } from "@/lib/invoice-filters";
+import { invoiceWhere, type DateRange, type InvoiceFilters } from "@/lib/invoice-filters";
 import {
   mergeActivity,
   revenueMonths,
@@ -39,6 +39,7 @@ import {
 } from "@/lib/dashboard";
 import { summarizeInvoiceStats, type InvoiceStats } from "@/lib/invoice-stats";
 import { paymentBalance } from "@/lib/payments";
+import { summarizeReport, summarizeRevenue, type InvoiceReport, type ReportRevenue } from "@/lib/reports";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth-session";
 import { getInvoiceSettings } from "@/lib/invoice-settings";
@@ -402,6 +403,64 @@ export async function getInvoiceStats(today: string): Promise<InvoiceStats> {
     })),
     today,
   );
+}
+
+export type Report = InvoiceReport & { revenue: ReportRevenue[] };
+
+// The financial report for the applied range (inclusive, YYYY-MM-DD, UTC).
+// Invoice sections cover invoices issued in the range and revenue covers
+// payments dated in it; statuses are derived as of `today`.
+export async function getReport(range: Pick<DateRange, "from" | "to">, today: string): Promise<Report> {
+  const { id: userId } = await requireUser();
+  const bounds =
+    range.from || range.to
+      ? { ...(range.from && { gte: toDate(range.from) }), ...(range.to && { lte: toDate(range.to) }) }
+      : undefined;
+  const [invoices, payments] = await Promise.all([
+    prisma.invoice.findMany({
+      where: { userId, ...(bounds && { issueDate: bounds }) },
+      select: {
+        id: true,
+        number: true,
+        clientId: true,
+        issueDate: true,
+        dueDate: true,
+        status: true,
+        currency: true,
+        total: true,
+        payments: { select: { amount: true } },
+        client: { select: { name: true, companyName: true } },
+      },
+    }),
+    prisma.payment.findMany({
+      where: { userId, ...(bounds && { paymentDate: bounds }) },
+      select: { amount: true, paymentDate: true, invoice: { select: { currency: true } } },
+    }),
+  ]);
+  const report = summarizeReport(
+    invoices.map((row) => ({
+      id: row.id,
+      number: row.number,
+      clientId: row.clientId,
+      clientName: row.client.name,
+      clientCompanyName: row.client.companyName,
+      issueDate: toDateString(row.issueDate),
+      dueDate: toDateString(row.dueDate),
+      status: row.status,
+      currency: row.currency,
+      total: row.total.toFixed(2),
+      payments: row.payments.map((payment) => payment.amount.toFixed(2)),
+    })),
+    today,
+  );
+  const revenue = summarizeRevenue(
+    payments.map((row) => ({
+      currency: row.invoice.currency,
+      paymentDate: toDateString(row.paymentDate),
+      amount: row.amount.toFixed(2),
+    })),
+  );
+  return { ...report, revenue };
 }
 
 // cache() shares one lookup between generateMetadata and the page in a single render.

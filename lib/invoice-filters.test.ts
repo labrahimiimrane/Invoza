@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/prisma", () => ({ prisma: {} }));
 vi.mock("@/lib/auth-session", () => ({ requireUser: vi.fn(), getCurrentUser: vi.fn() }));
 
-const { MAX_SEARCH_LENGTH, RANGE_ERROR, filterByStatus, hasActiveFilters, invoiceWhere, parseInvoiceFilters } =
+const { MAX_SEARCH_LENGTH, RANGE_ERROR, filterByStatus, hasActiveFilters, invoiceWhere, parseDateRange, parseInvoiceFilters } =
   await import("@/lib/invoice-filters");
 
 describe("parseInvoiceFilters", () => {
@@ -151,5 +151,43 @@ describe("filterByStatus", () => {
     expect(ids("PARTIALLY_PAID")).toEqual(["partial"]);
     expect(ids("PAID")).toEqual(["paid"]);
     expect(ids("OVERDUE")).toEqual(["overdue"]);
+  });
+});
+
+describe("parseDateRange", () => {
+  it("returns nothing for empty params", () => {
+    expect(parseDateRange({})).toEqual({});
+  });
+
+  it("applies a valid range", () => {
+    expect(parseDateRange({ from: "2026-01-01", to: "2026-01-31" })).toEqual({
+      from: "2026-01-01",
+      to: "2026-01-31",
+      fromInput: "2026-01-01",
+      toInput: "2026-01-31",
+    });
+  });
+
+  it("applies a one-sided range", () => {
+    expect(parseDateRange({ to: " 2026-03-01 " })).toEqual({ to: "2026-03-01", toInput: "2026-03-01" });
+  });
+
+  it("drops invalid dates", () => {
+    expect(parseDateRange({ from: "2026-02-30", to: "soon" })).toEqual({});
+  });
+
+  it("keeps a reversed range for redisplay but applies neither bound", () => {
+    expect(parseDateRange({ from: "2026-02-01", to: "2026-01-01" })).toEqual({
+      fromInput: "2026-02-01",
+      toInput: "2026-01-01",
+      rangeError: RANGE_ERROR,
+    });
+  });
+
+  it("uses the first value of a repeated param", () => {
+    expect(parseDateRange({ from: ["2026-01-05", "2026-01-09"] })).toEqual({
+      from: "2026-01-05",
+      fromInput: "2026-01-05",
+    });
   });
 });

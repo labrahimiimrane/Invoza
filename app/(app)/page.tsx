@@ -3,9 +3,9 @@ import Link from "next/link";
 import { BanknoteIcon, FileTextIcon, PlusIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { RevenueTable } from "@/components/revenue-table";
 import { getBusinessProfile } from "@/lib/business-profile";
-import { REVENUE_MONTHS, formatMonth, type Activity, type CurrencyRevenue } from "@/lib/dashboard";
+import { REVENUE_MONTHS, type Activity, type CurrencyRevenue } from "@/lib/dashboard";
 import { todayUTC } from "@/lib/invoice-status";
 import type { StatGroup } from "@/lib/invoice-stats";
 import { getInvoiceStats, getMonthlyRevenue, listRecentActivity } from "@/lib/invoices";
@@ -66,37 +66,8 @@ function MonthlyRevenue({ revenue }: { revenue: CurrencyRevenue[] }) {
         </div>
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
-          {revenue.map(({ currency, months }) => (
-            // One table and one bar scale per currency; currencies are never combined.
-            <div key={currency} className="rounded-xl border bg-card">
-              <Table>
-                <TableCaption className="mt-0 mb-2 px-4 pt-3 text-left font-medium text-foreground caption-top">
-                  {currency}
-                </TableCaption>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="px-4">Month</TableHead>
-                    <TableHead className="w-full">
-                      <span className="sr-only">Share of the largest month</span>
-                    </TableHead>
-                    <TableHead className="px-4 text-right">Received</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {months.map(({ month, amount, percent }) => (
-                    <TableRow key={month}>
-                      <TableCell className="px-4">{formatMonth(month)}</TableCell>
-                      <TableCell>
-                        <div aria-hidden className="h-2 min-w-12 rounded-full bg-muted">
-                          <div className="h-2 rounded-full bg-primary" style={{ width: `${percent}%` }} />
-                        </div>
-                      </TableCell>
-                      <TableCell className="px-4 text-right tabular-nums">{formatMoney(amount, currency)}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+          {revenue.map((item) => (
+            <RevenueTable key={item.currency} revenue={item} />
           ))}
         </div>
       )}
