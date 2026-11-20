@@ -37,6 +37,7 @@ export default async function EditInvoicePage({ params }: PageProps<"/invoices/[
         currencies={getCurrencyOptions()}
         profile={profile}
         defaultTaxRate={settings.defaultTaxRate}
+        footerText={settings.footerText}
         number={invoice.number}
         savedClient={{
           clientId: invoice.clientId,

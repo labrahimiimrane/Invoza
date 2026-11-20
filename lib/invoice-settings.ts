@@ -1,16 +1,41 @@
 import { z } from "zod";
 import type { Prisma } from "@/app/generated/prisma/client";
+import { parsePaymentTerms } from "@/lib/invoice-fields";
 import { RATE_2DP, isRateInRange } from "@/lib/money";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth-session";
+import { optionalText } from "@/lib/validation";
 
 // Shown until a user first saves settings or an invoice, which creates their row.
-export const DEFAULT_INVOICE_SETTINGS: InvoiceSettingsDTO = { numberPrefix: "INV-", nextNumber: 1, defaultTaxRate: null };
+export const DEFAULT_INVOICE_SETTINGS: InvoiceSettingsDTO = {
+  numberPrefix: "INV-",
+  nextNumber: 1,
+  defaultTaxRate: null,
+  defaultPaymentTermsDays: null,
+  defaultPaymentInstructions: null,
+  footerText: null,
+};
 
-export const INVOICE_SETTINGS_FIELDS = ["numberPrefix", "nextNumber", "defaultTaxRate"] as const;
+// `defaultPaymentTerms` is the form field; it is stored as `defaultPaymentTermsDays`.
+export const INVOICE_SETTINGS_FIELDS = [
+  "numberPrefix",
+  "nextNumber",
+  "defaultTaxRate",
+  "defaultPaymentTerms",
+  "defaultPaymentInstructions",
+  "footerText",
+] as const;
 export type InvoiceSettingsField = (typeof INVOICE_SETTINGS_FIELDS)[number];
 
-export type InvoiceSettingsDTO = { numberPrefix: string; nextNumber: number; defaultTaxRate: string | null };
+export type InvoiceSettingsDTO = {
+  numberPrefix: string;
+  nextNumber: number;
+  defaultTaxRate: string | null;
+  // Pre-fill new blank invoices; null means no default.
+  defaultPaymentTermsDays: number | null;
+  defaultPaymentInstructions: string | null;
+  footerText: string | null;
+};
 
 export type SaveInvoiceSettingsResult =
   | { success: true; data: InvoiceSettingsDTO }
@@ -44,16 +69,43 @@ export const invoiceSettingsSchema = z.object({
       "Enter a rate between 0 and 100, up to 2 decimals",
     )
     .transform((value) => (value === "" ? null : value)),
+  // Same rule as an invoice's own payment terms.
+  defaultPaymentTerms: z.string().transform((value, ctx) => {
+    const terms = parsePaymentTerms(value);
+    if (terms.ok) return terms.days;
+    ctx.addIssue({ code: "custom", message: terms.error });
+    return z.NEVER;
+  }),
+  // Same limit as an invoice's own payment instructions.
+  defaultPaymentInstructions: optionalText(2000, "Payment instructions"),
+  footerText: optionalText(500, "Footer text"),
 });
 
-export const SETTINGS_SELECT = { numberPrefix: true, nextNumber: true, defaultTaxRate: true } as const;
+export const SETTINGS_SELECT = {
+  numberPrefix: true,
+  nextNumber: true,
+  defaultTaxRate: true,
+  defaultPaymentTermsDays: true,
+  defaultPaymentInstructions: true,
+  footerText: true,
+} as const;
 
 export function toInvoiceSettingsDTO(row: {
   numberPrefix: string;
   nextNumber: number;
   defaultTaxRate: { toFixed(digits: number): string } | null;
+  defaultPaymentTermsDays: number | null;
+  defaultPaymentInstructions: string | null;
+  footerText: string | null;
 }): InvoiceSettingsDTO {
-  return { numberPrefix: row.numberPrefix, nextNumber: row.nextNumber, defaultTaxRate: row.defaultTaxRate?.toFixed(2) ?? null };
+  return {
+    numberPrefix: row.numberPrefix,
+    nextNumber: row.nextNumber,
+    defaultTaxRate: row.defaultTaxRate?.toFixed(2) ?? null,
+    defaultPaymentTermsDays: row.defaultPaymentTermsDays,
+    defaultPaymentInstructions: row.defaultPaymentInstructions,
+    footerText: row.footerText,
+  };
 }
 
 export async function getInvoiceSettings(): Promise<InvoiceSettingsDTO> {

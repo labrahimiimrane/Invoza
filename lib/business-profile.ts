@@ -3,8 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth-session";
 import { optionalEmail, optionalText } from "@/lib/validation";
 
-
-export const PROFILE_FIELDS = ["name", "email", "phone", "address", "currency"] as const;
+export const PROFILE_FIELDS = ["name", "email", "phone", "website", "taxId", "address", "currency"] as const;
 export type ProfileField = (typeof PROFILE_FIELDS)[number];
 
 export type BusinessProfileDTO = {
@@ -12,6 +11,8 @@ export type BusinessProfileDTO = {
   email: string | null;
   phone: string | null;
   address: string | null;
+  website: string | null;
+  taxId: string | null;
   currency: string;
 };
 
@@ -45,9 +46,21 @@ export const businessProfileSchema = z.object({
     .max(120, "Business name must be 120 characters or fewer"),
   email: optionalEmail("Email"),
   phone: optionalText(40, "Phone"),
+  website: optionalText(200, "Website"),
+  taxId: optionalText(50, "Tax ID"),
   address: optionalText(500, "Address"),
   currency: z.string().refine(isCurrencyCode, "Choose a currency"),
 });
+
+export const PROFILE_SELECT = {
+  name: true,
+  email: true,
+  phone: true,
+  address: true,
+  website: true,
+  taxId: true,
+  currency: true,
+} as const;
 
 export async function getBusinessProfile(): Promise<BusinessProfileDTO | null> {
   // Pages are not protected by the (app) layout alone, so every loader checks the
@@ -55,6 +68,6 @@ export async function getBusinessProfile(): Promise<BusinessProfileDTO | null> {
   const { id: userId } = await requireUser();
   return prisma.businessProfile.findUnique({
     where: { userId },
-    select: { name: true, email: true, phone: true, address: true, currency: true },
+    select: PROFILE_SELECT,
   });
 }

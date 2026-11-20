@@ -202,7 +202,17 @@ export async function getInvoiceFormData() {
     listServices(),
     getInvoiceSettings(),
   ]);
-  return { profile, clients, services, defaultTaxRate: settings.defaultTaxRate };
+  return {
+    profile,
+    clients,
+    services,
+    defaultTaxRate: settings.defaultTaxRate,
+    headerDefaults: {
+      paymentTermsDays: settings.defaultPaymentTermsDays,
+      paymentInstructions: settings.defaultPaymentInstructions,
+    },
+    footerText: settings.footerText,
+  };
 }
 
 // Decimals cross the server/client boundary as fixed 2-decimal strings and

@@ -32,7 +32,7 @@ function Prerequisite({ title, body, href, cta }: { title: string; body: string;
 
 export default async function NewInvoicePage({ searchParams }: Props) {
   const from = await fromId(searchParams);
-  const [{ profile, clients, services, defaultTaxRate }, source] = await Promise.all([
+  const [{ profile, clients, services, defaultTaxRate, headerDefaults, footerText }, source] = await Promise.all([
     getInvoiceFormData(),
     // getInvoice is scoped to the session user, so another user's invoice is a miss.
     from !== null && isValidId(from) ? getInvoice(from) : null,
@@ -77,7 +77,9 @@ export default async function NewInvoicePage({ searchParams }: Props) {
           defaultCurrency={profile.currency}
           profile={profile}
           defaultTaxRate={defaultTaxRate}
+          footerText={footerText}
           today={today}
+          headerDefaults={headerDefaults}
           initial={source ? duplicateFormValues(source, today) : undefined}
         />
       )}

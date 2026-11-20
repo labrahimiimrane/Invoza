@@ -15,6 +15,7 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth-session";
 import {
   PROFILE_FIELDS,
+  PROFILE_SELECT,
   businessProfileSchema,
   type ProfileField,
   type SaveBusinessProfileResult,
@@ -47,7 +48,7 @@ export async function saveBusinessProfile(
       where: { userId },
       create: { userId, ...parsed.data },
       update: parsed.data,
-      select: { name: true, email: true, phone: true, address: true, currency: true },
+      select: PROFILE_SELECT,
     });
     revalidatePath("/settings");
     return { success: true, data };
@@ -69,7 +70,15 @@ export async function saveInvoiceSettings(
   if (!parsed.ok) {
     return { success: false, error: "Please fix the highlighted fields.", fieldErrors: parsed.fieldErrors, values: parsed.values };
   }
-  const { numberPrefix, nextNumber, defaultTaxRate } = parsed.data;
+  const { numberPrefix, nextNumber, defaultTaxRate, defaultPaymentTerms, defaultPaymentInstructions, footerText } = parsed.data;
+  const fields = {
+    numberPrefix,
+    nextNumber,
+    defaultTaxRate,
+    defaultPaymentTermsDays: defaultPaymentTerms,
+    defaultPaymentInstructions,
+    footerText,
+  };
 
   try {
     const row = await prisma.$transaction(async (tx) => {
@@ -82,8 +91,8 @@ export async function saveInvoiceSettings(
       }
       return tx.invoiceSettings.upsert({
         where: { userId },
-        create: { userId, numberPrefix, nextNumber, defaultTaxRate },
-        update: { numberPrefix, nextNumber, defaultTaxRate },
+        create: { userId, ...fields },
+        update: fields,
         select: SETTINGS_SELECT,
       });
     });

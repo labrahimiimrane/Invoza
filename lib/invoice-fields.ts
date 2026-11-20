@@ -67,3 +67,22 @@ export function addDays(isoDate: string, days: number): string {
 }
 
 export const paymentTermsLabel = (days: number) => (days === 0 ? "Due on receipt" : `Net ${days}`);
+
+// The header a new blank invoice starts with. Settings defaults pre-fill the terms
+// (due date = today + days, as the form derives it) and the payment instructions.
+export function blankInvoiceHeader(
+  today: string,
+  currency: string,
+  defaults: { paymentTermsDays: number | null; paymentInstructions: string | null },
+): Record<InvoiceField, string> {
+  const days = defaults.paymentTermsDays;
+  return {
+    clientId: "",
+    currency,
+    issueDate: today,
+    paymentTerms: days === null ? "" : String(days),
+    dueDate: days === null ? "" : addDays(today, days),
+    notes: "",
+    paymentInstructions: defaults.paymentInstructions ?? "",
+  };
+}

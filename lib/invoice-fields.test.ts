@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PAYMENT_TERMS_ERROR, addDays, parsePaymentTerms, paymentTermsLabel } from "@/lib/invoice-fields";
+import { PAYMENT_TERMS_ERROR, addDays, blankInvoiceHeader, parsePaymentTerms, paymentTermsLabel } from "@/lib/invoice-fields";
 
 describe("parsePaymentTerms", () => {
   it.each([
@@ -35,5 +35,34 @@ describe("paymentTermsLabel", () => {
   it("labels 0 days as due on receipt and others as Net N", () => {
     expect(paymentTermsLabel(0)).toBe("Due on receipt");
     expect(paymentTermsLabel(30)).toBe("Net 30");
+  });
+});
+
+describe("blankInvoiceHeader", () => {
+  const none = { paymentTermsDays: null, paymentInstructions: null };
+
+  it("leaves terms, due date and instructions blank without defaults", () => {
+    expect(blankInvoiceHeader("2026-11-20", "EUR", none)).toEqual({
+      clientId: "",
+      currency: "EUR",
+      issueDate: "2026-11-20",
+      paymentTerms: "",
+      dueDate: "",
+      notes: "",
+      paymentInstructions: "",
+    });
+  });
+
+  it.each([
+    [0, "2026-11-20"],
+    [30, "2026-12-20"],
+  ])("sets %i days of terms and the due date %s", (days, dueDate) => {
+    const header = blankInvoiceHeader("2026-11-20", "EUR", { ...none, paymentTermsDays: days });
+    expect(header).toMatchObject({ paymentTerms: String(days), dueDate });
+  });
+
+  it("pre-fills the default instructions", () => {
+    const header = blankInvoiceHeader("2026-11-20", "USD", { ...none, paymentInstructions: "Pay by bank transfer" });
+    expect(header.paymentInstructions).toBe("Pay by bank transfer");
   });
 });

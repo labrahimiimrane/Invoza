@@ -15,6 +15,7 @@ import { getBusinessProfile } from "@/lib/business-profile";
 import { deriveStatus, todayUTC } from "@/lib/invoice-status";
 import { paymentTermsLabel } from "@/lib/invoice-fields";
 import { getInvoice } from "@/lib/invoices";
+import { getInvoiceSettings } from "@/lib/invoice-settings";
 import { formatDate } from "@/lib/utils";
 
 export async function generateMetadata({ params }: PageProps<"/invoices/[id]">): Promise<Metadata> {
@@ -24,7 +25,7 @@ export async function generateMetadata({ params }: PageProps<"/invoices/[id]">):
 
 export default async function InvoicePage({ params }: PageProps<"/invoices/[id]">) {
   const { id } = await params;
-  const [invoice, profile] = await Promise.all([getInvoice(id), getBusinessProfile()]);
+  const [invoice, profile, settings] = await Promise.all([getInvoice(id), getBusinessProfile(), getInvoiceSettings()]);
   if (!invoice) notFound();
   // Read the clock only after the data reads (cacheComponents prerender rule).
   const today = todayUTC();
@@ -113,6 +114,7 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
             total: invoice.total,
             notes: invoice.notes,
             paymentInstructions: invoice.paymentInstructions,
+            footerText: settings.footerText,
           }}
         />
       </div>

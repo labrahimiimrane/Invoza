@@ -7,8 +7,16 @@ import type { InvoiceSettingsDTO, InvoiceSettingsField, SaveInvoiceSettingsResul
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 
-const FIELD_ORDER: InvoiceSettingsField[] = ["numberPrefix", "nextNumber", "defaultTaxRate"];
+const FIELD_ORDER: InvoiceSettingsField[] = [
+  "numberPrefix",
+  "nextNumber",
+  "defaultTaxRate",
+  "defaultPaymentTerms",
+  "defaultPaymentInstructions",
+  "footerText",
+];
 
 export function InvoiceSettingsForm({ settings }: { settings: InvoiceSettingsDTO }) {
   const [state, formAction, pending] = useActionState<SaveInvoiceSettingsResult | null, FormData>(
@@ -22,6 +30,9 @@ export function InvoiceSettingsForm({ settings }: { settings: InvoiceSettingsDTO
     nextNumber: String(settings.nextNumber),
     // The DTO holds "20.00"; the field shows it trimmed, the way it is usually typed ("20").
     defaultTaxRate: settings.defaultTaxRate ? formatQuantity(settings.defaultTaxRate) : "",
+    defaultPaymentTerms: settings.defaultPaymentTermsDays === null ? "" : String(settings.defaultPaymentTermsDays),
+    defaultPaymentInstructions: settings.defaultPaymentInstructions ?? "",
+    footerText: settings.footerText ?? "",
   });
   const formRef = useRef<HTMLFormElement>(null);
 
@@ -34,11 +45,14 @@ export function InvoiceSettingsForm({ settings }: { settings: InvoiceSettingsDTO
     if (first) formRef.current?.querySelector<HTMLElement>(`#${first}`)?.focus();
   }, [failed]);
 
-  const set = (field: InvoiceSettingsField) => (event: React.ChangeEvent<HTMLInputElement>) =>
+  const set = (field: InvoiceSettingsField) => (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
     setValues((current) => ({ ...current, [field]: event.target.value }));
 
-  const errorProps = (field: InvoiceSettingsField) =>
-    fieldErrors[field] ? { "aria-invalid": true, "aria-describedby": `${field}-error` } : {};
+  // With a hint, the error id is added after it so both are announced.
+  const errorProps = (field: InvoiceSettingsField, hintId?: string) => {
+    const describedBy = [hintId, fieldErrors[field] && `${field}-error`].filter(Boolean).join(" ") || undefined;
+    return fieldErrors[field] ? { "aria-invalid": true, "aria-describedby": describedBy } : { "aria-describedby": describedBy };
+  };
   const fieldError = (field: InvoiceSettingsField) =>
     fieldErrors[field] ? (
       <p id={`${field}-error`} className="text-sm text-destructive">
@@ -80,6 +94,33 @@ export function InvoiceSettingsForm({ settings }: { settings: InvoiceSettingsDTO
         <Input id="defaultTaxRate" name="defaultTaxRate" inputMode="decimal" autoComplete="off" placeholder="0" value={values.defaultTaxRate} onChange={set("defaultTaxRate")} className="tabular-nums" {...errorProps("defaultTaxRate")} />
         <p className="text-sm text-muted-foreground">Lines picked from a service use the service&apos;s rate.</p>
         {fieldError("defaultTaxRate")}
+      </div>
+
+      <div className="grid gap-2 sm:max-w-xs">
+        <Label htmlFor="defaultPaymentTerms">
+          Payment terms (days) <span className="font-normal text-muted-foreground">(optional)</span>
+        </Label>
+        <Input id="defaultPaymentTerms" name="defaultPaymentTerms" inputMode="numeric" autoComplete="off" value={values.defaultPaymentTerms} onChange={set("defaultPaymentTerms")} className="tabular-nums" {...errorProps("defaultPaymentTerms", "defaultPaymentTerms-hint")} />
+        <p id="defaultPaymentTerms-hint" className="text-sm text-muted-foreground">Pre-fills new invoices. 0 means due on receipt.</p>
+        {fieldError("defaultPaymentTerms")}
+      </div>
+
+      <div className="grid gap-2">
+        <Label htmlFor="defaultPaymentInstructions">
+          Payment instructions <span className="font-normal text-muted-foreground">(optional)</span>
+        </Label>
+        <Textarea id="defaultPaymentInstructions" name="defaultPaymentInstructions" rows={3} value={values.defaultPaymentInstructions} onChange={set("defaultPaymentInstructions")} {...errorProps("defaultPaymentInstructions", "defaultPaymentInstructions-hint")} />
+        <p id="defaultPaymentInstructions-hint" className="text-sm text-muted-foreground">Pre-fills new invoices, for example your bank details.</p>
+        {fieldError("defaultPaymentInstructions")}
+      </div>
+
+      <div className="grid gap-2">
+        <Label htmlFor="footerText">
+          Footer text <span className="font-normal text-muted-foreground">(optional)</span>
+        </Label>
+        <Textarea id="footerText" name="footerText" rows={2} value={values.footerText} onChange={set("footerText")} {...errorProps("footerText", "footerText-hint")} />
+        <p id="footerText-hint" className="text-sm text-muted-foreground">Shown at the bottom of every invoice.</p>
+        {fieldError("footerText")}
       </div>
 
       <p className="text-sm text-muted-foreground">New invoices default to the currency from your business profile above.</p>

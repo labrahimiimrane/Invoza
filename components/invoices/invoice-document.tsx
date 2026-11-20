@@ -26,7 +26,14 @@ export type InvoiceDocumentData = {
   // "Net 30" or "Due on receipt"; null hides the item.
   paymentTerms: string | null;
   currency: string;
-  from: { name: string; email: string | null; phone: string | null; address: string | null } | null;
+  from: {
+    name: string;
+    email: string | null;
+    phone: string | null;
+    website: string | null;
+    taxId: string | null;
+    address: string | null;
+  } | null;
   billTo: { name: string; companyName: string | null; email: string | null; billingAddress: string | null } | null;
   lines: InvoiceDocumentLine[];
   subtotal: string;
@@ -37,6 +44,8 @@ export type InvoiceDocumentData = {
   totalTooLarge?: boolean;
   notes: string | null;
   paymentInstructions: string | null;
+  // From Settings, read at render time; null hides it.
+  footerText: string | null;
 };
 
 // "Discount" for a fixed amount, "Discount (10%)" for a percentage.
@@ -72,7 +81,10 @@ export function InvoiceDocument({ data }: { data: InvoiceDocumentData }) {
               <span className="font-medium">{data.from.name}</span>
               {data.from.email && <span>{data.from.email}</span>}
               {data.from.phone && <span>{data.from.phone}</span>}
+              {/* Plain text, never a link: the value is user-typed. */}
+              {data.from.website && <span>{data.from.website}</span>}
               {data.from.address && <span className="whitespace-pre-line">{data.from.address}</span>}
+              {data.from.taxId && <span>Tax ID: {data.from.taxId}</span>}
             </div>
           ) : (
             <Link href="/settings" className="text-muted-foreground underline underline-offset-4">
@@ -185,6 +197,12 @@ export function InvoiceDocument({ data }: { data: InvoiceDocumentData }) {
           <Heading>Notes</Heading>
           <p className="break-words whitespace-pre-line">{data.notes}</p>
         </section>
+      )}
+
+      {data.footerText && (
+        <footer className="border-t pt-4 text-center text-muted-foreground break-words whitespace-pre-line print:break-inside-avoid">
+          {data.footerText}
+        </footer>
       )}
     </article>
   );

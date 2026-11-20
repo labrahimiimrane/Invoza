@@ -11,6 +11,7 @@ import {
   LINE_FIELDS,
   MAX_LINES,
   addDays,
+  blankInvoiceHeader,
   isCalendarDate,
   parsePaymentTerms,
   paymentTermsLabel,
@@ -44,6 +45,8 @@ type SharedProps = {
   profile: InvoiceDocumentData["from"];
   // Starting tax rate for new custom lines (Settings); null means 0.
   defaultTaxRate: string | null;
+  // Footer text from Settings, for the preview.
+  footerText: string | null;
 };
 
 // On edit, saving keeps the stored client details while the client is unchanged.
@@ -70,8 +73,15 @@ export function NewInvoice({
   today,
   defaultCurrency,
   initial,
+  headerDefaults,
   ...props
-}: SharedProps & { today: string; defaultCurrency: string; initial?: InvoiceFormValues }) {
+}: SharedProps & {
+  today: string;
+  defaultCurrency: string;
+  // Settings defaults for a blank invoice; a duplicate (`initial`) keeps its copied values.
+  headerDefaults: Parameters<typeof blankInvoiceHeader>[2];
+  initial?: InvoiceFormValues;
+}) {
   // `today` (YYYY-MM-DD) is passed in so the default date is a test seam.
   const [formKey, setFormKey] = useState(0);
   return (
@@ -79,9 +89,7 @@ export function NewInvoice({
       key={formKey}
       {...props}
       action={createInvoice}
-      initialHeader={
-        initial?.header ?? { clientId: "", currency: defaultCurrency, issueDate: today, paymentTerms: "", dueDate: "", notes: "", paymentInstructions: "" }
-      }
+      initialHeader={initial?.header ?? blankInvoiceHeader(today, defaultCurrency, headerDefaults)}
       initialLines={initial?.lines ?? [blankLine(props.defaultTaxRate)]}
       initialDiscount={initial?.discount ?? NO_DISCOUNT}
       submitLabel="Create invoice"
@@ -170,6 +178,7 @@ function InvoiceForm({
   savedClient,
   profile,
   defaultTaxRate,
+  footerText,
 }: FormProps) {
   const [state, formAction, pending] = useActionState<CreateInvoiceResult | null, FormData>(action, null);
   const [header, setHeader] = useState<Record<InvoiceField, string>>(initialHeader);
@@ -292,6 +301,7 @@ function InvoiceForm({
     totalTooLarge: preview.totalTooLarge,
     notes: header.notes.trim() || null,
     paymentInstructions: header.paymentInstructions.trim() || null,
+    footerText,
   };
 
   const submit = (event: FormEvent<HTMLFormElement>) => {

@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 
-const FIELD_ORDER: ProfileField[] = ["name", "email", "phone", "address", "currency"];
+const FIELD_ORDER: ProfileField[] = ["name", "email", "phone", "website", "taxId", "address", "currency"];
 
 type Props = {
   profile: BusinessProfileDTO | null;
@@ -77,6 +77,23 @@ export function BusinessProfileForm({ profile, currencies }: Props) {
           </Label>
           <Input id="phone" name="phone" type="tel" defaultValue={value("phone")} autoComplete="tel" {...errorProps("phone")} />
           {fieldError("phone")}
+        </div>
+      </div>
+
+      <div className="grid items-start gap-5 sm:grid-cols-2">
+        <div className="grid gap-2">
+          <Label htmlFor="website">
+            Website <span className="font-normal text-muted-foreground">(optional)</span>
+          </Label>
+          <Input id="website" name="website" defaultValue={value("website")} autoComplete="url" {...errorProps("website")} />
+          {fieldError("website")}
+        </div>
+        <div className="grid gap-2">
+          <Label htmlFor="taxId">
+            Tax ID <span className="font-normal text-muted-foreground">(optional)</span>
+          </Label>
+          <Input id="taxId" name="taxId" defaultValue={value("taxId")} autoComplete="off" {...errorProps("taxId")} />
+          {fieldError("taxId")}
         </div>
       </div>
 
