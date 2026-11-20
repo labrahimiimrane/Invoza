@@ -110,7 +110,7 @@ export function LogoForm({ logoUrl, hasProfile }: Props) {
           {removeError}
         </p>
       )}
-      <p role="status" className="text-sm text-muted-foreground">
+      <p role="status" className={`text-sm ${status === "Logo removed" ? "text-destructive" : "text-muted-foreground"}`}>
         {status}
       </p>
     </div>

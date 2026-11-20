@@ -225,6 +225,9 @@ export function InvoiceDocument({ data }: { data: InvoiceDocumentData }) {
     : base;
   const title = estimate ? (look.estimateTitle ?? DEFAULT_ESTIMATE_TITLE) : (look.invoiceTitle ?? DEFAULT_INVOICE_TITLE);
   const logoUrl = data.from?.logoUrl ?? null;
+  // With a logo, the logo alone brands the header, so it carries the business
+  // name as its alt text; the name still shows under "From".
+  const logoAlt = data.from?.name ?? "";
   const logoClass = (position: LogoPosition | null) =>
     `${LOGO_SIZE_CLASS[look.logoSize]} object-contain ${position ? LOGO_OBJECT_CLASS[position] : "object-left"}`;
 
@@ -235,20 +238,18 @@ export function InvoiceDocument({ data }: { data: InvoiceDocumentData }) {
     >
       {logoUrl && look.logoPosition && (
         <div className={LOGO_ROW_CLASS[look.logoPosition]}>
-          {/* Decorative: the business name is still shown in the header. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={logoUrl} alt="" className={logoClass(look.logoPosition)} />
+          <img src={logoUrl} alt={logoAlt} className={logoClass(look.logoPosition)} />
         </div>
       )}
       <header className={s.header}>
         <div className={s.brand}>
           {logoUrl && !look.logoPosition && (
-            // Decorative: the business name sits right below it. A same-origin,
-            // auth-checked route, so not a next/image candidate.
+            // A same-origin, auth-checked route, so not a next/image candidate.
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={logoUrl} alt="" className={logoClass(null)} />
+            <img src={logoUrl} alt={logoAlt} className={logoClass(null)} />
           )}
-          <p className={s.businessName}>{data.from?.name ?? <Muted>Your business</Muted>}</p>
+          {!logoUrl && <p className={s.businessName}>{data.from?.name ?? <Muted>Your business</Muted>}</p>}
         </div>
         <div className={s.titleBlock}>
           <h2 className={s.title}>{title}</h2>

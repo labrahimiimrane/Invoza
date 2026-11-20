@@ -67,6 +67,9 @@ export const DEFAULT_APPEARANCE: DocumentAppearance = { template: DEFAULT_INVOIC
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
 
+// A #rrggbb color (either case). Shared with the settings form's color picker.
+export const isHexColor = (value: string) => HEX.test(value);
+
 // WCAG 2 contrast ratio of a #rrggbb color against white.
 export function contrastAgainstWhite(hex: string): number {
   const channel = (offset: number) => {
@@ -94,9 +97,9 @@ export const brandingSchema = z.object({
   accentColor: z
     .string()
     .trim()
-    .refine((value) => value === "" || HEX.test(value), "Enter a color like #1f4e79")
+    .refine((value) => value === "" || isHexColor(value), "Enter a color like #1f4e79")
     .refine(
-      (value) => value === "" || !HEX.test(value) || contrastAgainstWhite(value) >= MIN_ACCENT_CONTRAST,
+      (value) => value === "" || !isHexColor(value) || contrastAgainstWhite(value) >= MIN_ACCENT_CONTRAST,
       "Choose a darker color so it stays readable on white paper",
     )
     .transform((value) => (value === "" ? null : value.toLowerCase())),

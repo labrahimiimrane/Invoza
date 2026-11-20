@@ -90,7 +90,24 @@ describe("InvoiceDocument branding", () => {
     expect(brand({ documentFont })).toMatch(new RegExp(`<article class="[^"]*\\b${cls}\\b`));
   });
 
-  it("keeps the logo beside the business name by default", () => {
+  it.each([null, "CENTER"] as const)("shows the logo instead of the header name (position %s)", (logoPosition) => {
+    const html = brand({ logoPosition });
+    const header = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
+    expect(html).toContain(`<img src="${LOGO}" alt="Acme Studio"`);
+    // Visible header text only: the logo's alt text is the name.
+    expect(text(header)).not.toContain("Acme Studio");
+    // The From section still names the business.
+    expect(html.slice(html.indexOf("</header>"))).toContain("Acme Studio");
+  });
+
+  it("shows the header name when there is no logo", () => {
+    const html = renderToStaticMarkup(createElement(InvoiceDocument, { data }));
+    const header = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
+    expect(header).toContain("Acme Studio");
+    expect(html).not.toContain("<img");
+  });
+
+  it("keeps the logo in the header brand block by default", () => {
     const html = brand({});
     // React may also emit a preload <link> for the image, so look for the <img> itself.
     expect(html.indexOf(`<img src="${LOGO}"`)).toBeGreaterThan(html.indexOf("<header"));
@@ -102,7 +119,7 @@ describe("InvoiceDocument branding", () => {
     ["RIGHT", "flex justify-end", "object-right"],
   ] as const)("places the logo %s in its own row above the header", (logoPosition, row, object) => {
     const html = brand({ logoPosition });
-    expect(html).toContain(`<div class="${row}"><img src="${LOGO}" alt="" class="max-h-16 max-w-48 object-contain ${object}"/></div><header`);
+    expect(html).toContain(`<div class="${row}"><img src="${LOGO}" alt="Acme Studio" class="max-h-16 max-w-48 object-contain ${object}"/></div><header`);
     expect(html.match(/<img /g)).toHaveLength(1);
   });
 
@@ -130,5 +147,23 @@ describe("InvoiceDocument branding", () => {
     const html = brand({ invoiceTitle: "<b>Bill</b>" });
     expect(html).toContain("&lt;b&gt;Bill&lt;/b&gt;");
     expect(html).not.toContain("<b>");
+  });
+});
+
+// Regression guard for the default look (F-46): every existing document renders
+// with the default appearance, so any change to this markup restyles them all.
+// The no-logo snapshots were checked against the markup before branding (31).
+describe("InvoiceDocument default markup", () => {
+  it.each(INVOICE_TEMPLATE_VALUES.flatMap((template) => (["invoice", "estimate"] as const).map((kind) => [template, kind] as const)))(
+    "%s %s",
+    (template, kind) => {
+      expect(
+        renderToStaticMarkup(createElement(InvoiceDocument, { data: { ...data, kind, appearance: { ...DEFAULT_APPEARANCE, template } } })),
+      ).toMatchSnapshot();
+    },
+  );
+
+  it("with a logo", () => {
+    expect(brand({})).toMatchSnapshot();
   });
 });

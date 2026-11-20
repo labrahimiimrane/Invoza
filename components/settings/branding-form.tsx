@@ -8,6 +8,7 @@ import {
   DOCUMENT_FONTS,
   LOGO_POSITIONS,
   LOGO_SIZES,
+  isHexColor,
   type BrandingField,
   type DocumentBranding,
 } from "@/lib/document-branding";
@@ -17,7 +18,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 const FIELD_ORDER: BrandingField[] = ["accentColor", "documentFont", "logoPosition", "logoSize", "invoiceTitle", "estimateTitle"];
-const HEX = /^#[0-9a-fA-F]{6}$/;
 
 type RadioField = "documentFont" | "logoPosition" | "logoSize";
 
@@ -92,7 +92,7 @@ export function BrandingForm({ branding }: { branding: DocumentBranding }) {
   );
 
   const accent = values.accentColor.trim();
-  const validAccent = HEX.test(accent);
+  const validAccent = isHexColor(accent);
 
   return (
     <form ref={formRef} action={formAction} noValidate className="grid gap-5">
