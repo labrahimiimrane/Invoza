@@ -41,3 +41,26 @@ describe("businessProfileSchema website and taxId", () => {
     expect(parsed.error?.issues[0]).toMatchObject({ path: [field], message });
   });
 });
+
+describe("toBusinessProfileDTO", async () => {
+  const { toBusinessProfileDTO } = await import("@/lib/business-profile");
+  const row = {
+    name: "Acme",
+    email: null,
+    phone: null,
+    address: null,
+    website: null,
+    taxId: null,
+    currency: "EUR",
+  };
+
+  it("has no logo URL without a logo", () => {
+    expect(toBusinessProfileDTO({ ...row, logoUpdatedAt: null })).toEqual({ ...row, logoUrl: null });
+  });
+
+  it("replaces the logo timestamp with the versioned URL", () => {
+    const dto = toBusinessProfileDTO({ ...row, logoUpdatedAt: new Date(1_700_000_000_000) });
+    expect(dto).toEqual({ ...row, logoUrl: "/api/logo?v=1700000000000" });
+    expect(dto).not.toHaveProperty("logoUpdatedAt");
+  });
+});

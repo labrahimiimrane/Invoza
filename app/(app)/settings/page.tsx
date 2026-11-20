@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { BusinessProfileForm } from "@/components/settings/business-profile-form";
+import { LogoForm } from "@/components/settings/logo-form";
 import { InvoiceSettingsForm } from "@/components/settings/invoice-settings-form";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { getBusinessProfile, getCurrencyOptions } from "@/lib/business-profile";
@@ -23,7 +24,8 @@ export default async function SettingsPage() {
             These details appear in the &quot;From&quot; section of every invoice.
           </CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="grid gap-6">
+          <LogoForm logoUrl={profile?.logoUrl ?? null} hasProfile={profile !== null} />
           <BusinessProfileForm profile={profile} currencies={getCurrencyOptions()} />
         </CardContent>
       </Card>

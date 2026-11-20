@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth-session";
+import { logoUrl } from "@/lib/logo";
 import { optionalEmail, optionalText } from "@/lib/validation";
 
 export const PROFILE_FIELDS = ["name", "email", "phone", "website", "taxId", "address", "currency"] as const;
@@ -14,6 +15,8 @@ export type BusinessProfileDTO = {
   website: string | null;
   taxId: string | null;
   currency: string;
+  // Null without a logo; otherwise the versioned /api/logo URL.
+  logoUrl: string | null;
 };
 
 export type SaveBusinessProfileResult =
@@ -60,14 +63,23 @@ export const PROFILE_SELECT = {
   website: true,
   taxId: true,
   currency: true,
+  // Never the logo bytes: only /api/logo reads those.
+  logoUpdatedAt: true,
 } as const;
+
+type ProfileRow = Omit<BusinessProfileDTO, "logoUrl"> & { logoUpdatedAt: Date | null };
+
+export function toBusinessProfileDTO({ logoUpdatedAt, ...profile }: ProfileRow): BusinessProfileDTO {
+  return { ...profile, logoUrl: logoUrl(logoUpdatedAt) };
+}
 
 export async function getBusinessProfile(): Promise<BusinessProfileDTO | null> {
   // Pages are not protected by the (app) layout alone, so every loader checks the
   // session itself.
   const { id: userId } = await requireUser();
-  return prisma.businessProfile.findUnique({
+  const row = await prisma.businessProfile.findUnique({
     where: { userId },
     select: PROFILE_SELECT,
   });
+  return row ? toBusinessProfileDTO(row) : null;
 }

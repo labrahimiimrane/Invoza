@@ -35,6 +35,8 @@ export type InvoiceDocumentData = {
     website: string | null;
     taxId: string | null;
     address: string | null;
+    // The versioned /api/logo URL; null shows no logo.
+    logoUrl: string | null;
   } | null;
   billTo: { name: string; companyName: string | null; email: string | null; billingAddress: string | null } | null;
   lines: InvoiceDocumentLine[];
@@ -69,7 +71,15 @@ export function InvoiceDocument({ data }: { data: InvoiceDocumentData }) {
   return (
     <article className="grid gap-8 rounded-xl border bg-card p-6 text-sm text-card-foreground shadow-sm sm:p-10 print:rounded-none print:border-0 print:bg-transparent print:p-0 print:text-black print:shadow-none">
       <header className="flex flex-wrap items-start justify-between gap-4">
-        <p className="text-lg font-semibold break-words">{data.from?.name ?? <Muted>Your business</Muted>}</p>
+        <div className="grid gap-3">
+          {data.from?.logoUrl && (
+            // Decorative: the business name sits right below it. A same-origin,
+            // auth-checked route, so not a next/image candidate.
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={data.from.logoUrl} alt="" className="max-h-16 max-w-48 object-contain object-left" />
+          )}
+          <p className="text-lg font-semibold break-words">{data.from?.name ?? <Muted>Your business</Muted>}</p>
+        </div>
         <div className="text-right">
           <h2 className="text-2xl font-bold tracking-tight">{estimate ? "ESTIMATE" : "INVOICE"}</h2>
           <p className="mt-1 tabular-nums">{data.number ?? <Muted>Assigned when saved</Muted>}</p>
