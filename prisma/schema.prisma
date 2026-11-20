@@ -277,6 +277,16 @@ model InvoiceSettings {
   // Layout for every invoice and estimate, read at render time (so it also
   // restyles documents already issued).
   invoiceTemplate            InvoiceTemplate @default(CLASSIC)
+  // Branding (31), per business and read at render time like the template.
+  // Lowercase #rrggbb with at least 4.5:1 contrast on white; null = no accent.
+  accentColor                String?
+  documentFont               DocumentFont    @default(SANS)
+  // null keeps the logo where the template places it.
+  logoPosition               LogoPosition?
+  logoSize                   LogoSize        @default(MEDIUM)
+  // null falls back to INVOICE / ESTIMATE.
+  invoiceTitle               String?
+  estimateTitle              String?
   updatedAt                  DateTime        @updatedAt
 
   @@index([userId])
@@ -286,6 +296,24 @@ enum InvoiceTemplate {
   CLASSIC
   MODERN
   COMPACT
+}
+
+enum DocumentFont {
+  SANS
+  SERIF
+  MONO
+}
+
+enum LogoPosition {
+  LEFT
+  CENTER
+  RIGHT
+}
+
+enum LogoSize {
+  SMALL
+  MEDIUM
+  LARGE
 }
 
 // Better Auth core tables (better-auth 1.7). Field names must match Better

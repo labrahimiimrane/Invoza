@@ -5,7 +5,7 @@ import { EditInvoice } from "@/components/invoices/invoice-form";
 import { getBusinessProfile, getCurrencyOptions } from "@/lib/business-profile";
 import { listClients } from "@/lib/clients";
 import { getInvoice } from "@/lib/invoices";
-import { getInvoiceSettings } from "@/lib/invoice-settings";
+import { documentAppearance, getInvoiceSettings } from "@/lib/invoice-settings";
 import { listServices } from "@/lib/services";
 
 export async function generateMetadata({ params }: PageProps<"/invoices/[id]/edit">): Promise<Metadata> {
@@ -38,7 +38,7 @@ export default async function EditInvoicePage({ params }: PageProps<"/invoices/[
         profile={profile}
         defaultTaxRate={settings.defaultTaxRate}
         footerText={settings.footerText}
-        template={settings.invoiceTemplate}
+        appearance={documentAppearance(settings)}
         number={invoice.number}
         savedClient={{
           clientId: invoice.clientId,

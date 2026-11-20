@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { InvoiceDocument, type InvoiceDocumentData } from "@/components/invoices/invoice-document";
 import { INVOICE_TEMPLATE_VALUES, type InvoiceTemplate } from "@/lib/invoice-templates";
+import { DEFAULT_APPEARANCE, type DocumentAppearance } from "@/lib/document-branding";
 
 const data: InvoiceDocumentData = {
   number: "INV-0042",
@@ -32,7 +33,17 @@ const data: InvoiceDocumentData = {
   footerText: "Acme Studio · KvK 1234",
 };
 
-const render = (template?: InvoiceTemplate) => renderToStaticMarkup(createElement(InvoiceDocument, { data: { ...data, template } }));
+const render = (template?: InvoiceTemplate) =>
+  renderToStaticMarkup(
+    createElement(InvoiceDocument, { data: { ...data, appearance: template && { ...DEFAULT_APPEARANCE, template } } }),
+  );
+const LOGO = "/api/logo?v=1";
+const brand = (appearance: Partial<DocumentAppearance>, extra: Partial<InvoiceDocumentData> = {}) =>
+  renderToStaticMarkup(
+    createElement(InvoiceDocument, {
+      data: { ...data, ...extra, from: { ...data.from!, logoUrl: LOGO }, appearance: { ...DEFAULT_APPEARANCE, ...appearance } },
+    }),
+  );
 const text = (html: string) => html.replace(/<[^>]+>/g, "|").replace(/\|+/g, "|");
 
 describe("InvoiceDocument templates", () => {
@@ -50,5 +61,74 @@ describe("InvoiceDocument templates", () => {
 
   it("styles each template differently", () => {
     expect(new Set(INVOICE_TEMPLATE_VALUES.map(render)).size).toBe(INVOICE_TEMPLATE_VALUES.length);
+  });
+});
+
+describe("InvoiceDocument branding", () => {
+  it("adds nothing with the default branding", () => {
+    for (const template of INVOICE_TEMPLATE_VALUES) {
+      const html = brand({ template });
+      expect(html).not.toContain("style=");
+      expect(html).not.toContain("--doc-accent");
+      expect(html).not.toMatch(/font-(serif|mono)/);
+      expect(html).toContain('class="max-h-16 max-w-48 object-contain object-left"');
+    }
+  });
+
+  it("sets the accent variable and accent classes only with an accent", () => {
+    const html = brand({ accentColor: "#1f4e79" });
+    expect(html).toContain('style="--doc-accent:#1f4e79"');
+    expect(html).toContain("text-(--doc-accent)");
+    expect(html).toContain("border-(--doc-accent)");
+    expect(brand({ accentColor: null })).not.toContain("--doc-accent");
+  });
+
+  it.each([
+    ["SERIF", "font-serif"],
+    ["MONO", "font-mono"],
+  ] as const)("applies the %s font to the document", (documentFont, cls) => {
+    expect(brand({ documentFont })).toMatch(new RegExp(`<article class="[^"]*\\b${cls}\\b`));
+  });
+
+  it("keeps the logo beside the business name by default", () => {
+    const html = brand({});
+    // React may also emit a preload <link> for the image, so look for the <img> itself.
+    expect(html.indexOf(`<img src="${LOGO}"`)).toBeGreaterThan(html.indexOf("<header"));
+  });
+
+  it.each([
+    ["LEFT", "flex justify-start", "object-left"],
+    ["CENTER", "flex justify-center", "object-center"],
+    ["RIGHT", "flex justify-end", "object-right"],
+  ] as const)("places the logo %s in its own row above the header", (logoPosition, row, object) => {
+    const html = brand({ logoPosition });
+    expect(html).toContain(`<div class="${row}"><img src="${LOGO}" alt="" class="max-h-16 max-w-48 object-contain ${object}"/></div><header`);
+    expect(html.match(/<img /g)).toHaveLength(1);
+  });
+
+  it.each([
+    ["SMALL", "max-h-10 max-w-32"],
+    ["LARGE", "max-h-24 max-w-64"],
+  ] as const)("sizes the logo %s", (logoSize, cls) => {
+    expect(brand({ logoSize })).toContain(`class="${cls} object-contain object-left"`);
+  });
+
+  it("shows no logo without one, whatever the placement", () => {
+    const html = renderToStaticMarkup(
+      createElement(InvoiceDocument, { data: { ...data, appearance: { ...DEFAULT_APPEARANCE, logoPosition: "CENTER" } } }),
+    );
+    expect(html).not.toContain("<img");
+    expect(html).not.toContain("justify-center");
+  });
+
+  it("replaces the document titles, escaping the text", () => {
+    expect(brand({})).toContain(">INVOICE</h2>");
+    expect(brand({}, { kind: "estimate" })).toContain(">ESTIMATE</h2>");
+    expect(brand({ invoiceTitle: "Tax Invoice" })).toContain(">Tax Invoice</h2>");
+    expect(brand({ estimateTitle: "Quote" }, { kind: "estimate" })).toContain(">Quote</h2>");
+    expect(brand({ estimateTitle: "Quote" })).toContain(">INVOICE</h2>");
+    const html = brand({ invoiceTitle: "<b>Bill</b>" });
+    expect(html).toContain("&lt;b&gt;Bill&lt;/b&gt;");
+    expect(html).not.toContain("<b>");
   });
 });

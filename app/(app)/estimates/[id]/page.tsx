@@ -12,7 +12,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { getBusinessProfile } from "@/lib/business-profile";
 import { deriveEstimateStatus, estimateConversionBlock } from "@/lib/estimate-status";
 import { getEstimate } from "@/lib/estimates";
-import { getInvoiceSettings } from "@/lib/invoice-settings";
+import { documentAppearance, getInvoiceSettings } from "@/lib/invoice-settings";
 import { todayUTC } from "@/lib/invoice-status";
 import { formatDate } from "@/lib/utils";
 
@@ -118,7 +118,7 @@ export default async function EstimatePage({ params }: PageProps<"/estimates/[id
             notes: estimate.notes,
             paymentInstructions: null,
             footerText: settings.footerText,
-            template: settings.invoiceTemplate,
+            appearance: documentAppearance(settings),
           }}
         />
       </div>

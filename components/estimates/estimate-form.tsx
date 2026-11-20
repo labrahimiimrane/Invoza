@@ -10,7 +10,7 @@ import { DISCOUNT_FIELDS, LINE_FIELDS, MAX_LINES, type InvoiceLineInput } from "
 import { previewInvoice } from "@/lib/invoice-math";
 import type { ServiceDTO } from "@/lib/services";
 import { InvoiceDocument, type InvoiceDocumentData } from "@/components/invoices/invoice-document";
-import type { InvoiceTemplate } from "@/lib/invoice-templates";
+import type { DocumentAppearance } from "@/lib/document-branding";
 import {
   DiscountFields,
   InvoiceSummary,
@@ -43,8 +43,8 @@ type SharedProps = {
   // Starting tax rate for new custom lines (Settings); null means 0.
   defaultTaxRate: string | null;
   footerText: string | null;
-  // Document layout from Settings, for the preview.
-  template: InvoiceTemplate;
+  // Document template and branding from Settings, for the preview.
+  appearance: DocumentAppearance;
 };
 
 type Props = SharedProps & {
@@ -107,7 +107,7 @@ function EstimateForm({
   profile,
   defaultTaxRate,
   footerText,
-  template,
+  appearance,
   initial,
   submitLabel,
   cancelHref,
@@ -182,7 +182,7 @@ function EstimateForm({
     notes: header.notes.trim() || null,
     paymentInstructions: null,
     footerText,
-    template,
+    appearance,
   };
 
   const submit = (event: FormEvent<HTMLFormElement>) => {

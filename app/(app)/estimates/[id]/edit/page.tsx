@@ -5,7 +5,7 @@ import { EditEstimate } from "@/components/estimates/estimate-form";
 import { getBusinessProfile, getCurrencyOptions } from "@/lib/business-profile";
 import { listClients } from "@/lib/clients";
 import { estimateFormValues, getEstimate } from "@/lib/estimates";
-import { getInvoiceSettings } from "@/lib/invoice-settings";
+import { documentAppearance, getInvoiceSettings } from "@/lib/invoice-settings";
 import { listServices } from "@/lib/services";
 
 export async function generateMetadata({ params }: PageProps<"/estimates/[id]/edit">): Promise<Metadata> {
@@ -39,7 +39,7 @@ export default async function EditEstimatePage({ params }: PageProps<"/estimates
         profile={profile}
         defaultTaxRate={settings.defaultTaxRate}
         footerText={settings.footerText}
-        template={settings.invoiceTemplate}
+        appearance={documentAppearance(settings)}
         number={estimate.number}
         savedClient={{
           clientId: estimate.clientId,

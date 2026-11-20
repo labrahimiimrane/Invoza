@@ -20,7 +20,7 @@ function Prerequisite({ title, body, href, cta }: { title: string; body: string;
 }
 
 export default async function NewEstimatePage() {
-  const { profile, clients, services, defaultTaxRate, footerText, template } = await getInvoiceFormData();
+  const { profile, clients, services, defaultTaxRate, footerText, appearance } = await getInvoiceFormData();
   // Read the clock only after the data reads (cacheComponents prerender rule).
   const today = new Date().toISOString().slice(0, 10);
 
@@ -48,7 +48,7 @@ export default async function NewEstimatePage() {
           profile={profile}
           defaultTaxRate={defaultTaxRate}
           footerText={footerText}
-          template={template}
+          appearance={appearance}
           today={today}
         />
       )}

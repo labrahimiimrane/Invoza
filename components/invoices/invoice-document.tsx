@@ -1,12 +1,21 @@
 // The invoice as it will print. Rendered by the invoice page (server) and by the
 // live preview in the invoice form (client), so it must stay free of hooks,
 // "use client" and server imports.
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import Link from "next/link";
 import { formatMoney, formatPercent } from "@/lib/money";
 import { formatQuantityWithUnit, unitLabel, type UnitType } from "@/lib/units";
 import { formatDate } from "@/lib/utils";
-import { DEFAULT_INVOICE_TEMPLATE, type InvoiceTemplate } from "@/lib/invoice-templates";
+import type { InvoiceTemplate } from "@/lib/invoice-templates";
+import {
+  DEFAULT_APPEARANCE,
+  DEFAULT_ESTIMATE_TITLE,
+  DEFAULT_INVOICE_TITLE,
+  type DocumentFont,
+  type LogoPosition,
+  type DocumentAppearance,
+  type LogoSize,
+} from "@/lib/document-branding";
 
 export type InvoiceDocumentLine = {
   key: string;
@@ -21,8 +30,9 @@ export type InvoiceDocumentLine = {
 };
 
 export type InvoiceDocumentData = {
-  // The layout from Settings, read at render time. Defaults to Classic.
-  template?: InvoiceTemplate;
+  // The template and branding from Settings, read at render time. Defaults to
+  // Classic with no branding.
+  appearance?: DocumentAppearance;
   // An estimate reads "ESTIMATE" and labels dueDate as the expiry date. Defaults to invoice.
   kind?: "invoice" | "estimate";
   number: string | null;
@@ -167,26 +177,81 @@ const STYLES: Record<InvoiceTemplate, TemplateStyles> = {
   },
 };
 
+// Sans is the app font the document already inherits, so it adds no class.
+const FONT_CLASS: Record<DocumentFont, string> = { SANS: "", SERIF: "font-serif", MONO: "font-mono" };
+
+const LOGO_SIZE_CLASS: Record<LogoSize, string> = {
+  SMALL: "max-h-10 max-w-32",
+  MEDIUM: "max-h-16 max-w-48",
+  LARGE: "max-h-24 max-w-64",
+};
+
+// A placed logo sits in its own row above the header.
+const LOGO_ROW_CLASS: Record<LogoPosition, string> = {
+  LEFT: "flex justify-start",
+  CENTER: "flex justify-center",
+  RIGHT: "flex justify-end",
+};
+const LOGO_OBJECT_CLASS: Record<LogoPosition, string> = {
+  LEFT: "object-left",
+  CENTER: "object-center",
+  RIGHT: "object-right",
+};
+
+// The accent is a validated #rrggbb (4.5:1 on white), passed as a CSS variable.
+// Text colors print without background printing, so it survives print and PDF.
+const ACCENT_TEXT = "text-(--doc-accent)";
+const ACCENT_BORDER = "border-(--doc-accent)";
+
+const join = (...classes: (string | false)[]) => classes.filter(Boolean).join(" ");
+
 export function InvoiceDocument({ data }: { data: InvoiceDocumentData }) {
   const money = (amount: string) => formatMoney(amount, data.currency);
   const date = (value: string | null) => (value ? formatDate(value) : <Muted>Not set</Muted>);
   const estimate = data.kind === "estimate";
-  const s = STYLES[data.template ?? DEFAULT_INVOICE_TEMPLATE];
+  const look = data.appearance ?? DEFAULT_APPEARANCE;
+  const accent = look.accentColor !== null;
+  const base = STYLES[look.template];
+  const s: TemplateStyles = accent
+    ? {
+        ...base,
+        header: `${base.header} ${ACCENT_BORDER}`,
+        title: `${base.title} ${ACCENT_TEXT}`,
+        headRow: `${base.headRow} ${ACCENT_BORDER}`,
+        totals: `${base.totals} ${ACCENT_BORDER}`,
+        totalLabel: `${base.totalLabel} ${ACCENT_TEXT}`,
+        totalValue: `${base.totalValue} ${ACCENT_TEXT}`,
+      }
+    : base;
+  const title = estimate ? (look.estimateTitle ?? DEFAULT_ESTIMATE_TITLE) : (look.invoiceTitle ?? DEFAULT_INVOICE_TITLE);
+  const logoUrl = data.from?.logoUrl ?? null;
+  const logoClass = (position: LogoPosition | null) =>
+    `${LOGO_SIZE_CLASS[look.logoSize]} object-contain ${position ? LOGO_OBJECT_CLASS[position] : "object-left"}`;
 
   return (
-    <article className={s.article}>
+    <article
+      className={join(s.article, FONT_CLASS[look.documentFont])}
+      style={accent ? ({ "--doc-accent": look.accentColor } as CSSProperties) : undefined}
+    >
+      {logoUrl && look.logoPosition && (
+        <div className={LOGO_ROW_CLASS[look.logoPosition]}>
+          {/* Decorative: the business name is still shown in the header. */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={logoUrl} alt="" className={logoClass(look.logoPosition)} />
+        </div>
+      )}
       <header className={s.header}>
         <div className={s.brand}>
-          {data.from?.logoUrl && (
+          {logoUrl && !look.logoPosition && (
             // Decorative: the business name sits right below it. A same-origin,
             // auth-checked route, so not a next/image candidate.
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={data.from.logoUrl} alt="" className="max-h-16 max-w-48 object-contain object-left" />
+            <img src={logoUrl} alt="" className={logoClass(null)} />
           )}
           <p className={s.businessName}>{data.from?.name ?? <Muted>Your business</Muted>}</p>
         </div>
         <div className={s.titleBlock}>
-          <h2 className={s.title}>{estimate ? "ESTIMATE" : "INVOICE"}</h2>
+          <h2 className={s.title}>{title}</h2>
           <p className="mt-1 tabular-nums">{data.number ?? <Muted>Assigned when saved</Muted>}</p>
         </div>
       </header>

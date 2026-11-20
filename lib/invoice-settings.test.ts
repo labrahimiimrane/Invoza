@@ -7,7 +7,16 @@ vi.mock("@/lib/auth-session", () => ({ requireUser: vi.fn() }));
 
 const { invoiceSettingsSchema, toInvoiceSettingsDTO } = await import("@/lib/invoice-settings");
 
-const { DEFAULT_INVOICE_SETTINGS } = await import("@/lib/invoice-settings");
+const { DEFAULT_INVOICE_SETTINGS, documentAppearance } = await import("@/lib/invoice-settings");
+
+const NO_BRANDING = {
+  accentColor: null,
+  documentFont: "SANS" as const,
+  logoPosition: null,
+  logoSize: "MEDIUM" as const,
+  invoiceTitle: null,
+  estimateTitle: null,
+};
 
 const input = (
   extra: Partial<Record<"defaultPaymentTerms" | "defaultPaymentInstructions" | "footerText" | "invoiceTemplate", string>>,
@@ -74,6 +83,12 @@ describe("toInvoiceSettingsDTO", () => {
       defaultPaymentInstructions: "Pay by bank transfer",
       footerText: "Thanks",
       invoiceTemplate: "MODERN" as const,
+      accentColor: "#1f4e79",
+      documentFont: "SERIF" as const,
+      logoPosition: "CENTER" as const,
+      logoSize: "LARGE" as const,
+      invoiceTitle: "Tax Invoice",
+      estimateTitle: "Quote",
     };
     expect(toInvoiceSettingsDTO(row)).toEqual({
       numberPrefix: "INV-",
@@ -83,6 +98,12 @@ describe("toInvoiceSettingsDTO", () => {
       defaultPaymentInstructions: "Pay by bank transfer",
       footerText: "Thanks",
       invoiceTemplate: "MODERN",
+      accentColor: "#1f4e79",
+      documentFont: "SERIF",
+      logoPosition: "CENTER",
+      logoSize: "LARGE",
+      invoiceTitle: "Tax Invoice",
+      estimateTitle: "Quote",
     });
   });
 
@@ -95,8 +116,9 @@ describe("toInvoiceSettingsDTO", () => {
       defaultPaymentInstructions: null,
       footerText: null,
       invoiceTemplate: "CLASSIC" as const,
+      ...NO_BRANDING,
     };
-    expect(toInvoiceSettingsDTO(row)).toMatchObject({ defaultTaxRate: null, defaultPaymentTermsDays: null, footerText: null });
+    expect(toInvoiceSettingsDTO(row)).toMatchObject({ defaultTaxRate: null, defaultPaymentTermsDays: null, footerText: null, ...NO_BRANDING });
   });
 });
 
@@ -114,5 +136,17 @@ describe("invoiceSettingsSchema template", () => {
 
   it("defaults to Classic before settings are saved", () => {
     expect(DEFAULT_INVOICE_SETTINGS.invoiceTemplate).toBe("CLASSIC");
+  });
+});
+
+describe("branding settings", () => {
+  it("defaults to no branding before settings are saved", () => {
+    expect(DEFAULT_INVOICE_SETTINGS).toMatchObject(NO_BRANDING);
+    expect(documentAppearance(DEFAULT_INVOICE_SETTINGS)).toEqual({ template: "CLASSIC", ...NO_BRANDING });
+  });
+
+  it("collects the template and branding for documents", () => {
+    const settings = { ...DEFAULT_INVOICE_SETTINGS, invoiceTemplate: "COMPACT" as const, accentColor: "#1f4e79", invoiceTitle: "Bill" };
+    expect(documentAppearance(settings)).toEqual({ ...NO_BRANDING, template: "COMPACT", accentColor: "#1f4e79", invoiceTitle: "Bill" });
   });
 });

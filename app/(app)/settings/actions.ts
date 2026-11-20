@@ -9,8 +9,10 @@ import {
   highestUsedNumber,
   invoiceSettingsSchema,
   toInvoiceSettingsDTO,
+  type SaveBrandingResult,
   type SaveInvoiceSettingsResult,
 } from "@/lib/invoice-settings";
+import { BRANDING_FIELDS, brandingSchema } from "@/lib/document-branding";
 import { parseForm } from "@/lib/form";
 import { LOGO_ERRORS, LOGO_MAX_BYTES, logoUrl, validateLogo } from "@/lib/logo";
 import { prisma } from "@/lib/prisma";
@@ -174,5 +176,34 @@ export async function removeLogo(): Promise<LogoResult> {
   } catch (error) {
     console.error("Failed to remove logo", error);
     return { success: false, error: "Couldn't remove the logo. Try again." };
+  }
+}
+
+// Saves only the branding fields; numbering and defaults stay with saveInvoiceSettings.
+export async function saveBranding(
+  _prevState: SaveBrandingResult | null,
+  formData: FormData,
+): Promise<SaveBrandingResult> {
+  const scope = await requireBusiness();
+  const parsed = parseForm(brandingSchema, BRANDING_FIELDS, formData);
+  if (!parsed.ok) {
+    return { success: false, error: "Please fix the highlighted fields.", fieldErrors: parsed.fieldErrors, values: parsed.values };
+  }
+
+  try {
+    // A business without a settings row gets one; the column defaults fill numbering.
+    const row = await prisma.invoiceSettings.upsert({
+      where: { businessId: scope.businessId },
+      create: { ...scope, ...parsed.data },
+      update: parsed.data,
+      select: SETTINGS_SELECT,
+    });
+    revalidatePath("/settings");
+    revalidatePath("/invoices/new");
+    revalidatePath("/estimates/new");
+    return { success: true, data: toInvoiceSettingsDTO(row) };
+  } catch (error) {
+    console.error("Failed to save branding", error);
+    return { success: false, error: "Couldn't save the branding. Try again.", values: parsed.values };
   }
 }

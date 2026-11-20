@@ -47,7 +47,7 @@ function Prerequisite({ title, body, href, cta }: { title: string; body: string;
 
 export default async function NewInvoicePage({ searchParams }: Props) {
   const { estimateId, from } = await sources(searchParams);
-  const [{ profile, clients, services, defaultTaxRate, headerDefaults, footerText, template }, source, estimate] =
+  const [{ profile, clients, services, defaultTaxRate, headerDefaults, footerText, appearance }, source, estimate] =
     await Promise.all([
       getInvoiceFormData(),
       // Both loaders are scoped to the session user, so another user's record is a miss.
@@ -128,7 +128,7 @@ export default async function NewInvoicePage({ searchParams }: Props) {
           profile={profile}
           defaultTaxRate={defaultTaxRate}
           footerText={footerText}
-          template={template}
+          appearance={appearance}
           today={today}
           headerDefaults={headerDefaults}
           initial={initial}

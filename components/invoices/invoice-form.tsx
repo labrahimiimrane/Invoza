@@ -26,7 +26,7 @@ import { formatMoney } from "@/lib/money";
 import type { InvoiceFormValues } from "@/lib/invoices";
 import type { ServiceDTO } from "@/lib/services";
 import { InvoiceDocument, type InvoiceDocumentData } from "@/components/invoices/invoice-document";
-import type { InvoiceTemplate } from "@/lib/invoice-templates";
+import type { DocumentAppearance } from "@/lib/document-branding";
 import {
   DiscountFields,
   InvoiceSummary,
@@ -56,8 +56,8 @@ type SharedProps = {
   defaultTaxRate: string | null;
   // Footer text from Settings, for the preview.
   footerText: string | null;
-  // Document layout from Settings, for the preview.
-  template: InvoiceTemplate;
+  // Document template and branding from Settings, for the preview.
+  appearance: DocumentAppearance;
 };
 
 // On edit, saving keeps the stored client details while the client is unchanged.
@@ -172,7 +172,7 @@ function InvoiceForm({
   profile,
   defaultTaxRate,
   footerText,
-  template,
+  appearance,
 }: FormProps) {
   const [state, formAction, pending] = useActionState<CreateInvoiceResult | null, FormData>(action, null);
   const [header, setHeader] = useState<Record<InvoiceField, string>>(initialHeader);
@@ -280,7 +280,7 @@ function InvoiceForm({
     notes: header.notes.trim() || null,
     paymentInstructions: header.paymentInstructions.trim() || null,
     footerText,
-    template,
+    appearance,
   };
 
   const submit = (event: FormEvent<HTMLFormElement>) => {

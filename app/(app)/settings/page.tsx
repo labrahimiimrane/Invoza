@@ -2,9 +2,10 @@ import type { Metadata } from "next";
 import { BusinessProfileForm } from "@/components/settings/business-profile-form";
 import { LogoForm } from "@/components/settings/logo-form";
 import { InvoiceSettingsForm } from "@/components/settings/invoice-settings-form";
+import { BrandingForm } from "@/components/settings/branding-form";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { getBusinessProfile, getCurrencyOptions } from "@/lib/business-profile";
-import { getInvoiceSettings } from "@/lib/invoice-settings";
+import { documentAppearance, getInvoiceSettings } from "@/lib/invoice-settings";
 
 export const metadata: Metadata = { title: "Settings - Invoza" };
 
@@ -39,6 +40,17 @@ export default async function SettingsPage() {
           </CardHeader>
           <CardContent>
             <InvoiceSettingsForm settings={invoiceSettings} />
+          </CardContent>
+        </Card>
+      )}
+      {invoiceSettings && (
+        <Card className="mt-6">
+          <CardHeader>
+            <CardTitle>Branding</CardTitle>
+            <CardDescription>The accent color, font, logo placement and titles of your invoices and estimates.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <BrandingForm branding={documentAppearance(invoiceSettings)} />
           </CardContent>
         </Card>
       )}

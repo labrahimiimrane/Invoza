@@ -15,7 +15,7 @@ import { getBusinessProfile } from "@/lib/business-profile";
 import { deriveStatus, todayUTC } from "@/lib/invoice-status";
 import { paymentTermsLabel } from "@/lib/invoice-fields";
 import { getInvoice } from "@/lib/invoices";
-import { getInvoiceSettings } from "@/lib/invoice-settings";
+import { documentAppearance, getInvoiceSettings } from "@/lib/invoice-settings";
 import { formatDate } from "@/lib/utils";
 
 export async function generateMetadata({ params }: PageProps<"/invoices/[id]">): Promise<Metadata> {
@@ -123,7 +123,7 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
             notes: invoice.notes,
             paymentInstructions: invoice.paymentInstructions,
             footerText: settings.footerText,
-            template: settings.invoiceTemplate,
+            appearance: documentAppearance(settings),
           }}
         />
       </div>

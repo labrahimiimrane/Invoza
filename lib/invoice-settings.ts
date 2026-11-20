@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { Prisma } from "@/app/generated/prisma/client";
 import { parsePaymentTerms } from "@/lib/invoice-fields";
 import { DEFAULT_INVOICE_TEMPLATE, INVOICE_TEMPLATE_VALUES, type InvoiceTemplate } from "@/lib/invoice-templates";
+import { DEFAULT_BRANDING, type BrandingField, type DocumentAppearance, type DocumentBranding } from "@/lib/document-branding";
 import { RATE_2DP, isRateInRange } from "@/lib/money";
 import { prisma } from "@/lib/prisma";
 import { requireBusiness } from "@/lib/business-session";
@@ -16,6 +17,7 @@ export const DEFAULT_INVOICE_SETTINGS: InvoiceSettingsDTO = {
   defaultPaymentInstructions: null,
   footerText: null,
   invoiceTemplate: DEFAULT_INVOICE_TEMPLATE,
+  ...DEFAULT_BRANDING,
 };
 
 // `defaultPaymentTerms` is the form field; it is stored as `defaultPaymentTermsDays`.
@@ -40,7 +42,7 @@ export type InvoiceSettingsDTO = {
   footerText: string | null;
   // The layout of every invoice and estimate.
   invoiceTemplate: InvoiceTemplate;
-};
+} & DocumentBranding;
 
 export type SaveInvoiceSettingsResult =
   | { success: true; data: InvoiceSettingsDTO }
@@ -95,6 +97,12 @@ export const SETTINGS_SELECT = {
   defaultPaymentInstructions: true,
   footerText: true,
   invoiceTemplate: true,
+  accentColor: true,
+  documentFont: true,
+  logoPosition: true,
+  logoSize: true,
+  invoiceTitle: true,
+  estimateTitle: true,
 } as const;
 
 export function toInvoiceSettingsDTO(row: {
@@ -105,7 +113,7 @@ export function toInvoiceSettingsDTO(row: {
   defaultPaymentInstructions: string | null;
   footerText: string | null;
   invoiceTemplate: InvoiceTemplate;
-}): InvoiceSettingsDTO {
+} & DocumentBranding): InvoiceSettingsDTO {
   return {
     numberPrefix: row.numberPrefix,
     nextNumber: row.nextNumber,
@@ -114,8 +122,36 @@ export function toInvoiceSettingsDTO(row: {
     defaultPaymentInstructions: row.defaultPaymentInstructions,
     footerText: row.footerText,
     invoiceTemplate: row.invoiceTemplate,
+    accentColor: row.accentColor,
+    documentFont: row.documentFont,
+    logoPosition: row.logoPosition,
+    logoSize: row.logoSize,
+    invoiceTitle: row.invoiceTitle,
+    estimateTitle: row.estimateTitle,
   };
 }
+
+// The template and branding that style every invoice and estimate of the business.
+export function documentAppearance(settings: InvoiceSettingsDTO): DocumentAppearance {
+  return {
+    template: settings.invoiceTemplate,
+    accentColor: settings.accentColor,
+    documentFont: settings.documentFont,
+    logoPosition: settings.logoPosition,
+    logoSize: settings.logoSize,
+    invoiceTitle: settings.invoiceTitle,
+    estimateTitle: settings.estimateTitle,
+  };
+}
+
+export type SaveBrandingResult =
+  | { success: true; data: InvoiceSettingsDTO }
+  | {
+      success: false;
+      error: string;
+      fieldErrors?: Partial<Record<BrandingField, string>>;
+      values?: Record<BrandingField, string>;
+    };
 
 export async function getInvoiceSettings(): Promise<InvoiceSettingsDTO> {
   // Pages are not protected by the (app) layout alone, so every loader checks the

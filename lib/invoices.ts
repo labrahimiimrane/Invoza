@@ -43,7 +43,7 @@ import { paymentBalance } from "@/lib/payments";
 import { summarizeReport, summarizeRevenue, type InvoiceReport, type ReportRevenue } from "@/lib/reports";
 import { prisma } from "@/lib/prisma";
 import { requireBusiness } from "@/lib/business-session";
-import { getInvoiceSettings } from "@/lib/invoice-settings";
+import { documentAppearance, getInvoiceSettings } from "@/lib/invoice-settings";
 import { listServices } from "@/lib/services";
 import { type UnitType } from "@/lib/units";
 import { optionalText } from "@/lib/validation";
@@ -147,7 +147,7 @@ export async function getInvoiceFormData() {
       paymentInstructions: settings.defaultPaymentInstructions,
     },
     footerText: settings.footerText,
-    template: settings.invoiceTemplate,
+    appearance: documentAppearance(settings),
   };
 }
 
