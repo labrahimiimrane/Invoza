@@ -28,7 +28,7 @@ export default async function SettingsPage() {
           </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-6">
-          {profile && <LogoForm logoUrl={profile.logoUrl} hasProfile />}
+          {profile && <LogoForm logoUrl={profile.logoUrl} />}
           <BusinessProfileForm profile={profile} currencies={getCurrencyOptions()} />
         </CardContent>
       </Card>

@@ -58,12 +58,29 @@ export async function saveBusinessProfile(
         select: PROFILE_SELECT,
       });
     } else {
-      const { id, ...created } = await prisma.businessProfile.create({
-        data: { userId: user.id, ...parsed.data },
-        select: { ...PROFILE_SELECT, id: true },
+      // First save: two submits that both saw "no business" (two tabs, a retry)
+      // must still yield one business. Lock the user's row so the second waits,
+      // then update the business the first created instead of adding another.
+      const { id, ...saved } = await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "user" WHERE id = ${user.id} FOR UPDATE`;
+        const existing = await tx.businessProfile.findFirst({
+          where: { userId: user.id },
+          orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+          select: { id: true },
+        });
+        return existing
+          ? tx.businessProfile.update({
+              where: { id: existing.id, userId: user.id },
+              data: parsed.data,
+              select: { ...PROFILE_SELECT, id: true },
+            })
+          : tx.businessProfile.create({
+              data: { userId: user.id, ...parsed.data },
+              select: { ...PROFILE_SELECT, id: true },
+            });
       });
       await setActiveBusinessCookie(id);
-      row = created;
+      row = saved;
     }
     // The sidebar shows the business name.
     revalidatePath("/", "layout");

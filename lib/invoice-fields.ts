@@ -66,6 +66,13 @@ export function addDays(isoDate: string, days: number): string {
   return new Date(date.getTime() + days * 86_400_000).toISOString().slice(0, 10);
 }
 
+// The due date payment terms give; "" when it would pass the year 9999, which
+// the server rejects with DUE_DATE_TOO_LATE_ERROR.
+export function dueDateFromTerms(issueDate: string, days: number): string {
+  const due = addDays(issueDate, days);
+  return isCalendarDate(due) ? due : "";
+}
+
 export const paymentTermsLabel = (days: number) => (days === 0 ? "Due on receipt" : `Net ${days}`);
 
 // The header a new blank invoice starts with. Settings defaults pre-fill the terms

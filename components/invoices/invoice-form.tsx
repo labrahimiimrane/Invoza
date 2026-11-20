@@ -10,8 +10,8 @@ import {
   INVOICE_FIELDS,
   LINE_FIELDS,
   MAX_LINES,
-  addDays,
   blankInvoiceHeader,
+  dueDateFromTerms,
   isCalendarDate,
   parsePaymentTerms,
   paymentTermsLabel,
@@ -141,7 +141,7 @@ function termsDays(header: Record<InvoiceField, string>): number | null {
 function derivedDueDate(header: Record<InvoiceField, string>): string | null {
   const days = termsDays(header);
   if (days === null) return null;
-  return isCalendarDate(header.issueDate) ? addDays(header.issueDate, days) : "";
+  return isCalendarDate(header.issueDate) ? dueDateFromTerms(header.issueDate, days) : "";
 }
 
 // On-screen order, used to focus the first invalid field.

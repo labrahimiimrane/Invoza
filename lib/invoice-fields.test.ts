@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PAYMENT_TERMS_ERROR, addDays, blankInvoiceHeader, parsePaymentTerms, paymentTermsLabel } from "@/lib/invoice-fields";
+import { PAYMENT_TERMS_ERROR, addDays, blankInvoiceHeader, dueDateFromTerms, parsePaymentTerms, paymentTermsLabel } from "@/lib/invoice-fields";
 
 describe("parsePaymentTerms", () => {
   it.each([
@@ -28,6 +28,17 @@ describe("addDays", () => {
     ["2028-02-28", 1, "2028-02-29"],
   ])("%s + %i days = %s", (date, days, expected) => {
     expect(addDays(date, days)).toBe(expected);
+  });
+});
+
+describe("dueDateFromTerms", () => {
+  it.each([
+    ["2026-11-19", 30, "2026-12-19"],
+    ["9999-12-01", 30, "9999-12-31"],
+    ["9999-12-20", 30, ""],
+    ["9999-12-31", 1, ""],
+  ])("%s + %i days = %j", (date, days, expected) => {
+    expect(dueDateFromTerms(date, days)).toBe(expected);
   });
 });
 

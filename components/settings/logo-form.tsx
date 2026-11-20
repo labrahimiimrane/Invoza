@@ -12,7 +12,6 @@ type State = { intent: Intent; result: LogoResult } | null;
 type Props = {
   // From the page, which re-renders after each action revalidates /settings.
   logoUrl: string | null;
-  hasProfile: boolean;
 };
 
 // Both forms share one action state, so the status and errors always describe
@@ -23,7 +22,7 @@ async function logoAction(_prev: State, formData: FormData): Promise<State> {
   return { intent, result };
 }
 
-export function LogoForm({ logoUrl, hasProfile }: Props) {
+export function LogoForm({ logoUrl }: Props) {
   const [state, formAction, pending] = useActionState<State, FormData>(logoAction, null);
   // Which form is pending; state still holds the previous result until it settles.
   const [submitting, setSubmitting] = useState<Intent>("upload");
@@ -42,10 +41,6 @@ export function LogoForm({ logoUrl, hasProfile }: Props) {
   useEffect(() => {
     if (state?.intent === "upload" && !state.result.success) inputRef.current?.focus();
   }, [state]);
-
-  if (!hasProfile) {
-    return <p className="text-sm text-muted-foreground">Save your business profile first to add a logo.</p>;
-  }
 
   const onFileChange = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
