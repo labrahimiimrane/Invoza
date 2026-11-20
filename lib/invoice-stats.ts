@@ -8,7 +8,13 @@ type DecimalValue = InstanceType<typeof Prisma.Decimal>;
 
 // One total per currency, never converted. Amounts are fixed 2-decimal strings.
 export type StatGroup = { count: number; totals: { currency: string; amount: string }[] };
-export type InvoiceStats = { outstanding: StatGroup; overdue: StatGroup; paid: StatGroup; draftCount: number };
+export type InvoiceStats = {
+  invoiced: StatGroup;
+  paid: StatGroup;
+  outstanding: StatGroup;
+  overdue: StatGroup;
+  draftCount: number;
+};
 
 // Money fields are 2-decimal strings; dates are YYYY-MM-DD.
 export type StatsRow = {
@@ -36,30 +42,39 @@ class Group {
   }
 }
 
-// Outstanding and Overdue sum the balance still due, so partial payments aren't
-// counted twice; Outstanding includes Overdue. Paid sums the totals of fully paid
-// invoices. Cancelled invoices are left out of everything.
+// Invoiced sums the totals of every invoice except Draft and Cancelled (the same
+// rule as summarizeInvoiced). Paid sums the payments received on those invoices,
+// partial ones included, and counts the invoices with any payment. Outstanding
+// and Overdue sum the balance still due; Outstanding includes Overdue. So
+// Invoiced = Paid + Outstanding in each currency. Cancelled is left out of everything.
 export function summarizeInvoiceStats(rows: StatsRow[], today: string): InvoiceStats {
+  const invoiced = new Group();
+  const paid = new Group();
   const outstanding = new Group();
   const overdue = new Group();
-  const paid = new Group();
   let draftCount = 0;
 
   for (const row of rows) {
     const balance = paymentBalance(row.total, row.payments);
     const status = deriveStatus({ status: row.status, total: row.total, paid: balance.paid, dueDate: row.dueDate, today });
-    if (status === "DRAFT") draftCount += 1;
-    else if (status === "PAID") paid.add(row.currency, row.total);
-    else if (status !== "CANCELLED") {
+    if (status === "DRAFT") {
+      draftCount += 1;
+      continue;
+    }
+    if (status === "CANCELLED") continue;
+    invoiced.add(row.currency, row.total);
+    if (row.payments.length > 0) paid.add(row.currency, balance.paid);
+    if (status !== "PAID") {
       outstanding.add(row.currency, balance.balance);
       if (status === "OVERDUE") overdue.add(row.currency, balance.balance);
     }
   }
 
   return {
+    invoiced: invoiced.toStatGroup(),
+    paid: paid.toStatGroup(),
     outstanding: outstanding.toStatGroup(),
     overdue: overdue.toStatGroup(),
-    paid: paid.toStatGroup(),
     draftCount,
   };
 }

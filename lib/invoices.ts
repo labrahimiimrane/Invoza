@@ -26,6 +26,13 @@ import {
 } from "@/lib/invoice-math";
 import { invoiceWhere, type InvoiceFilters } from "@/lib/invoice-filters";
 import { DECIMAL_2DP, RATE_2DP, isRateInRange } from "@/lib/money";
+import {
+  mergeActivity,
+  revenueMonths,
+  summarizeMonthlyRevenue,
+  type Activity,
+  type CurrencyRevenue,
+} from "@/lib/dashboard";
 import { summarizeInvoiceStats, type InvoiceStats } from "@/lib/invoice-stats";
 import { paymentBalance } from "@/lib/payments";
 import { prisma } from "@/lib/prisma";
@@ -346,10 +353,63 @@ export async function listInvoiceCurrencies(): Promise<string[]> {
   return rows.map((row) => row.currency);
 }
 
-export async function listRecentInvoices(limit: number): Promise<InvoiceListItem[]> {
+// The dashboard feed: invoices created and payments recorded, newest first.
+export async function listRecentActivity(limit: number): Promise<Activity[]> {
   const { id: userId } = await requireUser();
-  const rows = await prisma.invoice.findMany({ where: { userId }, orderBy: NEWEST_FIRST, select: LIST_ROW_SELECT, take: limit });
-  return rows.map(toListItem);
+  const [invoices, payments] = await Promise.all([
+    prisma.invoice.findMany({
+      where: { userId },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: limit,
+      select: { id: true, createdAt: true, number: true, clientName: true, total: true, currency: true },
+    }),
+    prisma.payment.findMany({
+      where: { userId },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: limit,
+      select: { id: true, invoiceId: true, createdAt: true, amount: true, invoice: { select: { number: true, currency: true } } },
+    }),
+  ]);
+  return mergeActivity(
+    invoices.map((row) => ({
+      kind: "invoice" as const,
+      id: row.id,
+      invoiceId: row.id,
+      at: row.createdAt.toISOString(),
+      number: row.number,
+      clientName: row.clientName,
+      total: row.total.toFixed(2),
+      currency: row.currency,
+    })),
+    payments.map((row) => ({
+      kind: "payment" as const,
+      id: row.id,
+      invoiceId: row.invoiceId,
+      at: row.createdAt.toISOString(),
+      number: row.invoice.number,
+      amount: row.amount.toFixed(2),
+      currency: row.invoice.currency,
+    })),
+    limit,
+  );
+}
+
+// Payments received per currency for the months ending with `today`'s (YYYY-MM-DD, UTC).
+export async function getMonthlyRevenue(today: string): Promise<CurrencyRevenue[]> {
+  const { id: userId } = await requireUser();
+  const months = revenueMonths(today);
+  const rows = await prisma.payment.findMany({
+    where: { userId, paymentDate: { gte: new Date(`${months[0]}-01T00:00:00Z`), lte: new Date(`${today}T00:00:00Z`) } },
+    select: { amount: true, paymentDate: true, invoice: { select: { currency: true } } },
+  });
+  return summarizeMonthlyRevenue(
+    rows.map((row) => ({
+      currency: row.invoice.currency,
+      paymentDate: toDateString(row.paymentDate),
+      amount: row.amount.toFixed(2),
+    })),
+    months,
+  );
 }
 
 // Dashboard totals from each invoice's derived status (see lib/invoice-stats.ts).

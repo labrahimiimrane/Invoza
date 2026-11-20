@@ -1,20 +1,20 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { FileTextIcon, PlusIcon } from "lucide-react";
-import { StatusBadge } from "@/components/invoices/status-badge";
+import { BanknoteIcon, FileTextIcon, PlusIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { getBusinessProfile } from "@/lib/business-profile";
-import { deriveStatus, todayUTC } from "@/lib/invoice-status";
+import { REVENUE_MONTHS, formatMonth, type Activity, type CurrencyRevenue } from "@/lib/dashboard";
+import { todayUTC } from "@/lib/invoice-status";
 import type { StatGroup } from "@/lib/invoice-stats";
-import { getInvoiceStats, listRecentInvoices } from "@/lib/invoices";
+import { getInvoiceStats, getMonthlyRevenue, listRecentActivity } from "@/lib/invoices";
 import { formatMoney } from "@/lib/money";
 import { formatDate } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Dashboard - Invoza" };
 
-const RECENT_LIMIT = 5;
+const ACTIVITY_LIMIT = 10;
 
 function NewInvoiceButton({ className }: { className?: string }) {
   return (
@@ -27,7 +27,9 @@ function NewInvoiceButton({ className }: { className?: string }) {
   );
 }
 
-function StatCard({ title, group }: { title: string; group: StatGroup }) {
+const countLabel = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
+
+function StatCard({ title, group, countText }: { title: string; group: StatGroup; countText?: (count: number) => string }) {
   return (
     <Card>
       <CardHeader>
@@ -45,18 +47,103 @@ function StatCard({ title, group }: { title: string; group: StatGroup }) {
           ))
         )}
         <p className="text-sm text-muted-foreground">
-          {group.count === 0 ? "No invoices" : `${group.count} invoice${group.count === 1 ? "" : "s"}`}
+          {group.count === 0 ? "No invoices" : (countText ?? ((count) => countLabel(count, "invoice")))(group.count)}
         </p>
       </CardContent>
     </Card>
   );
 }
 
+function MonthlyRevenue({ revenue }: { revenue: CurrencyRevenue[] }) {
+  return (
+    <section className="grid gap-3" aria-labelledby="revenue-heading">
+      <h2 id="revenue-heading" className="text-lg font-semibold">
+        Monthly revenue
+      </h2>
+      {revenue.length === 0 ? (
+        <div className="rounded-xl border bg-card px-6 py-8 text-center text-muted-foreground">
+          No payments received in the last {REVENUE_MONTHS} months.
+        </div>
+      ) : (
+        <div className="grid gap-4 md:grid-cols-2">
+          {revenue.map(({ currency, months }) => (
+            // One table and one bar scale per currency; currencies are never combined.
+            <div key={currency} className="rounded-xl border bg-card">
+              <Table>
+                <TableCaption className="mt-0 mb-2 px-4 pt-3 text-left font-medium text-foreground caption-top">
+                  {currency}
+                </TableCaption>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="px-4">Month</TableHead>
+                    <TableHead className="w-full">
+                      <span className="sr-only">Share of the largest month</span>
+                    </TableHead>
+                    <TableHead className="px-4 text-right">Received</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {months.map(({ month, amount, percent }) => (
+                    <TableRow key={month}>
+                      <TableCell className="px-4">{formatMonth(month)}</TableCell>
+                      <TableCell>
+                        <div aria-hidden className="h-2 min-w-12 rounded-full bg-muted">
+                          <div className="h-2 rounded-full bg-primary" style={{ width: `${percent}%` }} />
+                        </div>
+                      </TableCell>
+                      <TableCell className="px-4 text-right tabular-nums">{formatMoney(amount, currency)}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function ActivityRow({ item }: { item: Activity }) {
+  const Icon = item.kind === "invoice" ? FileTextIcon : BanknoteIcon;
+  return (
+    <li className="flex items-start gap-3 px-4 py-3">
+      <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
+      <p className="min-w-0 flex-1 break-words">
+        {item.kind === "invoice" ? (
+          <>
+            Invoice{" "}
+            <Link href={`/invoices/${item.invoiceId}`} className="font-medium hover:underline">
+              {item.number}
+            </Link>{" "}
+            created for {item.clientName},{" "}
+            <span className="tabular-nums">{formatMoney(item.total, item.currency)}</span>
+          </>
+        ) : (
+          <>
+            Payment of <span className="tabular-nums">{formatMoney(item.amount, item.currency)}</span> recorded on{" "}
+            <Link href={`/invoices/${item.invoiceId}`} className="font-medium hover:underline">
+              {item.number}
+            </Link>
+          </>
+        )}
+      </p>
+      <time dateTime={item.at} className="shrink-0 text-sm text-muted-foreground">
+        {formatDate(item.at.slice(0, 10))}
+      </time>
+    </li>
+  );
+}
+
 export default async function DashboardPage() {
-  const [profile, recent] = await Promise.all([getBusinessProfile(), listRecentInvoices(RECENT_LIMIT)]);
+  const [profile, activity] = await Promise.all([getBusinessProfile(), listRecentActivity(ACTIVITY_LIMIT)]);
   // Read the clock only after the data reads (cacheComponents prerender rule).
   const today = todayUTC();
-  const stats = recent.length > 0 ? await getInvoiceStats(today) : null;
+  // Every payment belongs to an invoice, so any activity means there are invoices.
+  const hasInvoices = activity.length > 0;
+  const [stats, revenue] = hasInvoices
+    ? await Promise.all([getInvoiceStats(today), getMonthlyRevenue(today)])
+    : [null, []];
 
   return (
     <div className="mx-auto w-full max-w-5xl px-4 py-8 md:px-8">
@@ -65,7 +152,7 @@ export default async function DashboardPage() {
           <h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1>
           <p className="mt-1 text-muted-foreground">Where your invoices stand.</p>
         </div>
-        {recent.length > 0 && <NewInvoiceButton />}
+        {hasInvoices && <NewInvoiceButton />}
       </div>
 
       <div className="grid gap-6">
@@ -88,10 +175,15 @@ export default async function DashboardPage() {
           </div>
         ) : (
           <>
-            <section aria-label="Totals" className="grid gap-4 sm:grid-cols-3">
+            <section aria-label="Totals" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <StatCard title="Invoiced" group={stats.invoiced} />
+              <StatCard
+                title="Paid"
+                group={stats.paid}
+                countText={(count) => `${countLabel(count, "invoice")} with payments`}
+              />
               <StatCard title="Outstanding" group={stats.outstanding} />
               <StatCard title="Overdue" group={stats.overdue} />
-              <StatCard title="Paid" group={stats.paid} />
             </section>
             <p className="-mt-2 text-sm text-muted-foreground">
               <Link href="/invoices" className="hover:text-foreground hover:underline">
@@ -99,45 +191,22 @@ export default async function DashboardPage() {
               </Link>
             </p>
 
-            <section className="grid gap-3">
+            <MonthlyRevenue revenue={revenue} />
+
+            <section className="grid gap-3" aria-labelledby="activity-heading">
               <div className="flex items-center justify-between gap-4">
-                <h2 className="text-lg font-semibold">Recent invoices</h2>
+                <h2 id="activity-heading" className="text-lg font-semibold">
+                  Recent activity
+                </h2>
                 <Link href="/invoices" className="text-sm text-muted-foreground hover:text-foreground hover:underline">
                   View all invoices
                 </Link>
               </div>
-              <div className="rounded-xl border bg-card">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead className="px-4">Number</TableHead>
-                      <TableHead>Client</TableHead>
-                      <TableHead>Due date</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead className="px-4 text-right">Total</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {recent.map((invoice) => (
-                      <TableRow key={invoice.id}>
-                        <TableCell className="px-4 font-medium">
-                          <Link href={`/invoices/${invoice.id}`} className="hover:underline">
-                            {invoice.number}
-                          </Link>
-                        </TableCell>
-                        <TableCell>{invoice.clientName}</TableCell>
-                        <TableCell>{formatDate(invoice.dueDate)}</TableCell>
-                        <TableCell>
-                          <StatusBadge status={deriveStatus({ ...invoice, today })} />
-                        </TableCell>
-                        <TableCell className="px-4 text-right tabular-nums">
-                          {formatMoney(invoice.total, invoice.currency)}
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
+              <ul className="divide-y rounded-xl border bg-card">
+                {activity.map((item) => (
+                  <ActivityRow key={`${item.kind}-${item.id}`} item={item} />
+                ))}
+              </ul>
             </section>
           </>
         )}
