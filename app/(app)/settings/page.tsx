@@ -32,7 +32,7 @@ export default async function SettingsPage() {
       <Card className="mt-6">
         <CardHeader>
           <CardTitle>Invoice settings</CardTitle>
-          <CardDescription>Numbering, defaults for new invoices, and the footer printed on every invoice.</CardDescription>
+          <CardDescription>Numbering, defaults for new invoices, the document template, and the footer printed on every invoice.</CardDescription>
         </CardHeader>
         <CardContent>
           <InvoiceSettingsForm settings={invoiceSettings} />

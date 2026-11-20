@@ -73,7 +73,8 @@ export async function saveInvoiceSettings(
   if (!parsed.ok) {
     return { success: false, error: "Please fix the highlighted fields.", fieldErrors: parsed.fieldErrors, values: parsed.values };
   }
-  const { numberPrefix, nextNumber, defaultTaxRate, defaultPaymentTerms, defaultPaymentInstructions, footerText } = parsed.data;
+  const { numberPrefix, nextNumber, defaultTaxRate, defaultPaymentTerms, defaultPaymentInstructions, footerText, invoiceTemplate } =
+    parsed.data;
   const fields = {
     numberPrefix,
     nextNumber,
@@ -81,6 +82,7 @@ export async function saveInvoiceSettings(
     defaultPaymentTermsDays: defaultPaymentTerms,
     defaultPaymentInstructions,
     footerText,
+    invoiceTemplate,
   };
 
   try {
@@ -101,6 +103,7 @@ export async function saveInvoiceSettings(
     });
     revalidatePath("/settings");
     revalidatePath("/invoices/new");
+    revalidatePath("/estimates/new");
     return { success: true, data: toInvoiceSettingsDTO(row) };
   } catch (error) {
     if (error instanceof NumberingError) {

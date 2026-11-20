@@ -232,21 +232,30 @@ model EstimateItem {
 }
 
 model InvoiceSettings {
-  id                         String   @id @default(cuid())
-  userId                     String   @unique
-  user                       User     @relation(fields: [userId], references: [id], onDelete: Restrict)
-  numberPrefix               String   @default("INV-")
-  nextNumber                 Int      @default(1)
+  id                         String          @id @default(cuid())
+  userId                     String          @unique
+  user                       User            @relation(fields: [userId], references: [id], onDelete: Restrict)
+  numberPrefix               String          @default("INV-")
+  nextNumber                 Int             @default(1)
   // Starting tax rate (percent) for new custom invoice lines; null means 0.
-  defaultTaxRate             Decimal? @db.Decimal(5, 2)
+  defaultTaxRate             Decimal?        @db.Decimal(5, 2)
   // Pre-fill new blank invoices; null means no default. Days use the invoice rule (0-365).
   defaultPaymentTermsDays    Int?
   defaultPaymentInstructions String?
   // Shown at the bottom of every invoice, read at render time.
   footerText                 String?
   // Estimate numbers (EST-0001...) have their own counter; it only increments.
-  nextEstimateNumber         Int      @default(1)
-  updatedAt                  DateTime @updatedAt
+  nextEstimateNumber         Int             @default(1)
+  // Layout for every invoice and estimate, read at render time (so it also
+  // restyles documents already issued).
+  invoiceTemplate            InvoiceTemplate @default(CLASSIC)
+  updatedAt                  DateTime        @updatedAt
+}
+
+enum InvoiceTemplate {
+  CLASSIC
+  MODERN
+  COMPACT
 }
 
 // Better Auth core tables (better-auth 1.7). Field names must match Better

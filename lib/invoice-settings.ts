@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { Prisma } from "@/app/generated/prisma/client";
 import { parsePaymentTerms } from "@/lib/invoice-fields";
+import { DEFAULT_INVOICE_TEMPLATE, INVOICE_TEMPLATE_VALUES, type InvoiceTemplate } from "@/lib/invoice-templates";
 import { RATE_2DP, isRateInRange } from "@/lib/money";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth-session";
@@ -14,6 +15,7 @@ export const DEFAULT_INVOICE_SETTINGS: InvoiceSettingsDTO = {
   defaultPaymentTermsDays: null,
   defaultPaymentInstructions: null,
   footerText: null,
+  invoiceTemplate: DEFAULT_INVOICE_TEMPLATE,
 };
 
 // `defaultPaymentTerms` is the form field; it is stored as `defaultPaymentTermsDays`.
@@ -24,6 +26,7 @@ export const INVOICE_SETTINGS_FIELDS = [
   "defaultPaymentTerms",
   "defaultPaymentInstructions",
   "footerText",
+  "invoiceTemplate",
 ] as const;
 export type InvoiceSettingsField = (typeof INVOICE_SETTINGS_FIELDS)[number];
 
@@ -35,6 +38,8 @@ export type InvoiceSettingsDTO = {
   defaultPaymentTermsDays: number | null;
   defaultPaymentInstructions: string | null;
   footerText: string | null;
+  // The layout of every invoice and estimate.
+  invoiceTemplate: InvoiceTemplate;
 };
 
 export type SaveInvoiceSettingsResult =
@@ -79,6 +84,7 @@ export const invoiceSettingsSchema = z.object({
   // Same limit as an invoice's own payment instructions.
   defaultPaymentInstructions: optionalText(2000, "Payment instructions"),
   footerText: optionalText(500, "Footer text"),
+  invoiceTemplate: z.enum(INVOICE_TEMPLATE_VALUES, { error: "Choose a template" }),
 });
 
 export const SETTINGS_SELECT = {
@@ -88,6 +94,7 @@ export const SETTINGS_SELECT = {
   defaultPaymentTermsDays: true,
   defaultPaymentInstructions: true,
   footerText: true,
+  invoiceTemplate: true,
 } as const;
 
 export function toInvoiceSettingsDTO(row: {
@@ -97,6 +104,7 @@ export function toInvoiceSettingsDTO(row: {
   defaultPaymentTermsDays: number | null;
   defaultPaymentInstructions: string | null;
   footerText: string | null;
+  invoiceTemplate: InvoiceTemplate;
 }): InvoiceSettingsDTO {
   return {
     numberPrefix: row.numberPrefix,
@@ -105,6 +113,7 @@ export function toInvoiceSettingsDTO(row: {
     defaultPaymentTermsDays: row.defaultPaymentTermsDays,
     defaultPaymentInstructions: row.defaultPaymentInstructions,
     footerText: row.footerText,
+    invoiceTemplate: row.invoiceTemplate,
   };
 }
 

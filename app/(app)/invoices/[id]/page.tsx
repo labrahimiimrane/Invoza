@@ -123,6 +123,7 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
             notes: invoice.notes,
             paymentInstructions: invoice.paymentInstructions,
             footerText: settings.footerText,
+            template: settings.invoiceTemplate,
           }}
         />
       </div>

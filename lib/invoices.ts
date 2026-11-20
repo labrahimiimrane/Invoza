@@ -147,6 +147,7 @@ export async function getInvoiceFormData() {
       paymentInstructions: settings.defaultPaymentInstructions,
     },
     footerText: settings.footerText,
+    template: settings.invoiceTemplate,
   };
 }
 

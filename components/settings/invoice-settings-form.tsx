@@ -4,6 +4,7 @@ import { useActionState, useEffect, useRef, useState } from "react";
 import { saveInvoiceSettings } from "@/app/(app)/settings/actions";
 import { formatInvoiceNumber, formatQuantity } from "@/lib/invoice-fields";
 import type { InvoiceSettingsDTO, InvoiceSettingsField, SaveInvoiceSettingsResult } from "@/lib/invoice-settings";
+import { INVOICE_TEMPLATES } from "@/lib/invoice-templates";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -15,6 +16,7 @@ const FIELD_ORDER: InvoiceSettingsField[] = [
   "defaultTaxRate",
   "defaultPaymentTerms",
   "defaultPaymentInstructions",
+  "invoiceTemplate",
   "footerText",
 ];
 
@@ -33,6 +35,7 @@ export function InvoiceSettingsForm({ settings }: { settings: InvoiceSettingsDTO
     defaultPaymentTerms: settings.defaultPaymentTermsDays === null ? "" : String(settings.defaultPaymentTermsDays),
     defaultPaymentInstructions: settings.defaultPaymentInstructions ?? "",
     footerText: settings.footerText ?? "",
+    invoiceTemplate: settings.invoiceTemplate,
   });
   const formRef = useRef<HTMLFormElement>(null);
 
@@ -113,6 +116,43 @@ export function InvoiceSettingsForm({ settings }: { settings: InvoiceSettingsDTO
         <p id="defaultPaymentInstructions-hint" className="text-sm text-muted-foreground">Pre-fills new invoices, for example your bank details.</p>
         {fieldError("defaultPaymentInstructions")}
       </div>
+
+      {/* Focusable (tabIndex -1) so a validation error can move focus to the group. */}
+      <fieldset
+        id="invoiceTemplate"
+        tabIndex={-1}
+        className="grid gap-2 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        {...errorProps("invoiceTemplate", "invoiceTemplate-hint")}
+      >
+        <legend className="mb-2 text-sm leading-none font-medium">Invoice template</legend>
+        <div className="grid gap-2 sm:grid-cols-3">
+          {INVOICE_TEMPLATES.map((template) => (
+            <Label
+              key={template.value}
+              htmlFor={`invoiceTemplate-${template.value}`}
+              className="flex cursor-pointer items-start gap-2.5 rounded-md border p-3 font-normal has-[:checked]:border-primary has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring"
+            >
+              <input
+                type="radio"
+                id={`invoiceTemplate-${template.value}`}
+                name="invoiceTemplate"
+                value={template.value}
+                checked={values.invoiceTemplate === template.value}
+                onChange={set("invoiceTemplate")}
+                className="mt-0.5 accent-primary outline-none"
+              />
+              <span className="grid gap-1">
+                <span className="font-medium">{template.label}</span>
+                <span className="text-sm leading-snug text-muted-foreground">{template.description}</span>
+              </span>
+            </Label>
+          ))}
+        </div>
+        <p id="invoiceTemplate-hint" className="text-sm text-muted-foreground">
+          Applies to all invoices and estimates, including ones already issued.
+        </p>
+        {fieldError("invoiceTemplate")}
+      </fieldset>
 
       <div className="grid gap-2">
         <Label htmlFor="footerText">

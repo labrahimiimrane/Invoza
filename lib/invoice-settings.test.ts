@@ -7,13 +7,18 @@ vi.mock("@/lib/auth-session", () => ({ requireUser: vi.fn() }));
 
 const { invoiceSettingsSchema, toInvoiceSettingsDTO } = await import("@/lib/invoice-settings");
 
-const input = (extra: Partial<Record<"defaultPaymentTerms" | "defaultPaymentInstructions" | "footerText", string>>) => ({
+const { DEFAULT_INVOICE_SETTINGS } = await import("@/lib/invoice-settings");
+
+const input = (
+  extra: Partial<Record<"defaultPaymentTerms" | "defaultPaymentInstructions" | "footerText" | "invoiceTemplate", string>>,
+) => ({
   numberPrefix: "INV-",
   nextNumber: "1",
   defaultTaxRate: "",
   defaultPaymentTerms: "",
   defaultPaymentInstructions: "",
   footerText: "",
+  invoiceTemplate: "CLASSIC",
   ...extra,
 });
 
@@ -68,6 +73,7 @@ describe("toInvoiceSettingsDTO", () => {
       defaultPaymentTermsDays: 30,
       defaultPaymentInstructions: "Pay by bank transfer",
       footerText: "Thanks",
+      invoiceTemplate: "MODERN" as const,
     };
     expect(toInvoiceSettingsDTO(row)).toEqual({
       numberPrefix: "INV-",
@@ -76,6 +82,7 @@ describe("toInvoiceSettingsDTO", () => {
       defaultPaymentTermsDays: 30,
       defaultPaymentInstructions: "Pay by bank transfer",
       footerText: "Thanks",
+      invoiceTemplate: "MODERN",
     });
   });
 
@@ -87,7 +94,25 @@ describe("toInvoiceSettingsDTO", () => {
       defaultPaymentTermsDays: null,
       defaultPaymentInstructions: null,
       footerText: null,
+      invoiceTemplate: "CLASSIC" as const,
     };
     expect(toInvoiceSettingsDTO(row)).toMatchObject({ defaultTaxRate: null, defaultPaymentTermsDays: null, footerText: null });
+  });
+});
+
+describe("invoiceSettingsSchema template", () => {
+  it.each(["CLASSIC", "MODERN", "COMPACT"])("accepts %s", (invoiceTemplate) => {
+    const parsed = invoiceSettingsSchema.safeParse(input({ invoiceTemplate }));
+    expect(parsed.success && parsed.data.invoiceTemplate).toBe(invoiceTemplate);
+  });
+
+  it.each(["", "FANCY", "classic"])("rejects %j with a field error", (invoiceTemplate) => {
+    const parsed = invoiceSettingsSchema.safeParse(input({ invoiceTemplate }));
+    expect(parsed.success).toBe(false);
+    expect(parsed.error?.issues).toEqual([expect.objectContaining({ path: ["invoiceTemplate"], message: "Choose a template" })]);
+  });
+
+  it("defaults to Classic before settings are saved", () => {
+    expect(DEFAULT_INVOICE_SETTINGS.invoiceTemplate).toBe("CLASSIC");
   });
 });

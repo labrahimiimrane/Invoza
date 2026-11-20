@@ -39,6 +39,7 @@ export default async function EditEstimatePage({ params }: PageProps<"/estimates
         profile={profile}
         defaultTaxRate={settings.defaultTaxRate}
         footerText={settings.footerText}
+        template={settings.invoiceTemplate}
         number={estimate.number}
         savedClient={{
           clientId: estimate.clientId,

@@ -118,6 +118,7 @@ export default async function EstimatePage({ params }: PageProps<"/estimates/[id
             notes: estimate.notes,
             paymentInstructions: null,
             footerText: settings.footerText,
+            template: settings.invoiceTemplate,
           }}
         />
       </div>
