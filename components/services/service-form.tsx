@@ -3,12 +3,14 @@
 import Link from "next/link";
 import { useActionState, useEffect, useRef } from "react";
 import type { ServiceDTO, ServiceField, ServiceFormResult } from "@/lib/services";
+import { UNIT_OPTIONS } from "@/lib/units";
+import { SELECT_CLASS } from "@/components/invoices/line-items";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 
-const FIELD_ORDER: ServiceField[] = ["name", "description", "unitPrice", "defaultTaxRate"];
+const FIELD_ORDER: ServiceField[] = ["name", "description", "unitPrice", "unitType", "defaultTaxRate"];
 
 type Props = {
   service: ServiceDTO | null;
@@ -27,6 +29,7 @@ export function ServiceForm({ service, currency, action, submitLabel }: Props) {
     name: service?.name ?? "",
     description: service?.description ?? "",
     unitPrice: service?.unitPrice ?? "",
+    unitType: service?.unitType ?? "ITEM",
     defaultTaxRate: service?.defaultTaxRate ?? "0",
   };
   const value = (field: ServiceField) => state?.values?.[field] ?? initial[field];
@@ -75,7 +78,7 @@ export function ServiceForm({ service, currency, action, submitLabel }: Props) {
         {fieldError("description")}
       </div>
 
-      <div className="grid items-start gap-5 sm:grid-cols-2">
+      <div className="grid items-start gap-5 sm:grid-cols-3">
         <div className="grid gap-2">
           <Label htmlFor="unitPrice">Unit price</Label>
           {/* type="text" keeps the exact typed value; the server validates it as a decimal. */}
@@ -92,10 +95,31 @@ export function ServiceForm({ service, currency, action, submitLabel }: Props) {
           />
           {currency && (
             <p id="unitPrice-hint" className="text-sm text-muted-foreground">
-              In {currency}, before tax.
+              In {currency} per unit, before tax.
             </p>
           )}
           {fieldError("unitPrice")}
+        </div>
+        <div className="grid gap-2">
+          <Label htmlFor="unitType">Unit</Label>
+          <select
+            id="unitType"
+            name="unitType"
+            defaultValue={value("unitType")}
+            required
+            className={SELECT_CLASS}
+            {...errorProps("unitType", "unitType-hint")}
+          >
+            {UNIT_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+          <p id="unitType-hint" className="text-sm text-muted-foreground">
+            What the quantity counts on invoice lines.
+          </p>
+          {fieldError("unitType")}
         </div>
         <div className="grid gap-2">
           <Label htmlFor="defaultTaxRate">Default tax rate (%)</Label>

@@ -166,6 +166,7 @@ const formLine = (unitPrice: string, taxRate = "0") => ({
   key: unitPrice,
   serviceId: "",
   description: "Work",
+  unitType: "",
   quantity: "1",
   unitPrice,
   taxRate,

@@ -3,14 +3,16 @@
 // "use client" and server imports.
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { formatQuantity } from "@/lib/invoice-fields";
 import { formatMoney, formatPercent } from "@/lib/money";
+import { formatQuantityWithUnit, unitLabel, type UnitType } from "@/lib/units";
 import { formatDate } from "@/lib/utils";
 
 export type InvoiceDocumentLine = {
   key: string;
   description: string;
   quantity: string;
+  // null means no unit: only the quantity shows.
+  unitType: UnitType | null;
   unitPrice: string;
   taxRate: string;
   // null while a draft line's amounts are invalid: the typed values then show as-is.
@@ -134,7 +136,13 @@ export function InvoiceDocument({ data }: { data: InvoiceDocumentData }) {
                 return (
                   <tr key={line.key} className="border-b align-top last:border-b-0 print:break-inside-avoid">
                     <td className="py-2.5 pr-3 break-words">{line.description || <Muted>No description</Muted>}</td>
-                    <td className="px-3 py-2.5 text-right tabular-nums">{valid ? formatQuantity(line.quantity) : line.quantity}</td>
+                    <td className="px-3 py-2.5 text-right whitespace-nowrap tabular-nums">
+                      {valid
+                        ? formatQuantityWithUnit(line.quantity, line.unitType)
+                        : line.unitType
+                          ? `${line.quantity} ${unitLabel(line.unitType)}`
+                          : line.quantity}
+                    </td>
                     <td className="px-3 py-2.5 text-right tabular-nums">{valid ? money(line.unitPrice) : line.unitPrice}</td>
                     <td className="px-3 py-2.5 text-right tabular-nums">{valid ? formatPercent(line.taxRate) : line.taxRate}</td>
                     <td className="py-2.5 pl-3 text-right tabular-nums">

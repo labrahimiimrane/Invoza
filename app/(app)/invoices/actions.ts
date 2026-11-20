@@ -59,6 +59,7 @@ async function itemRows(tx: Tx, userId: string, { items, amounts }: ParsedInvoic
     serviceId: item.serviceId && existing.has(item.serviceId) ? item.serviceId : null,
     description: item.description,
     quantity: item.quantity,
+    unitType: item.unitType,
     unitPrice: item.unitPrice,
     taxRate: item.taxRate,
     lineTotal: amounts.lines[position].lineTotal,

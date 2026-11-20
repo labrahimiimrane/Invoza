@@ -5,6 +5,7 @@ import { MAX_LINES, type InvoiceLineInput, type LineField } from "@/lib/invoice-
 import type { InvoicePreview } from "@/lib/invoice-math";
 import { formatMoney } from "@/lib/money";
 import type { ServiceDTO } from "@/lib/services";
+import { UNIT_OPTIONS } from "@/lib/units";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -15,7 +16,7 @@ export const SELECT_CLASS =
 
 // Rows switch to the one-line grid by their container's width, not the
 // viewport's, so they also stack in the narrow split-view column.
-const ROW_GRID = "grid gap-3 @3xl:grid-cols-[11rem_minmax(0,1fr)_5rem_7rem_6rem_7rem_2rem] @3xl:items-start";
+const ROW_GRID = "grid gap-3 @4xl:grid-cols-[10rem_minmax(0,1fr)_5rem_6rem_7rem_5rem_7rem_2rem] @4xl:items-start";
 
 type Props = {
   lines: InvoiceLineInput[];
@@ -36,7 +37,13 @@ export function LineItems({ lines, services, amounts, currency, fieldErrors, onC
     onChange(
       index,
       service
-        ? { serviceId, description: service.name, unitPrice: service.unitPrice, taxRate: service.defaultTaxRate }
+        ? {
+            serviceId,
+            description: service.name,
+            unitType: service.unitType,
+            unitPrice: service.unitPrice,
+            taxRate: service.defaultTaxRate,
+          }
         : { serviceId: "" },
     );
   };
@@ -49,10 +56,11 @@ export function LineItems({ lines, services, amounts, currency, fieldErrors, onC
         </p>
       )}
 
-      <div className={`${ROW_GRID} hidden text-sm font-medium text-muted-foreground @3xl:grid`} aria-hidden>
+      <div className={`${ROW_GRID} hidden text-sm font-medium text-muted-foreground @4xl:grid`} aria-hidden>
         <span>Service</span>
         <span>Description</span>
         <span>Qty</span>
+        <span>Unit</span>
         <span>Unit price</span>
         <span>Tax (%)</span>
         <span className="text-right">Amount</span>
@@ -67,7 +75,7 @@ export function LineItems({ lines, services, amounts, currency, fieldErrors, onC
           const a11y = (field: LineField) =>
             error(field) ? { "aria-invalid": true, "aria-describedby": `${id(field)}-error` } : {};
           const label = (field: LineField, text: string) => (
-            <Label htmlFor={id(field)} className="text-xs @3xl:sr-only">
+            <Label htmlFor={id(field)} className="text-xs @4xl:sr-only">
               <span className="sr-only">Line {n} </span>
               {text}
             </Label>
@@ -123,6 +131,24 @@ export function LineItems({ lines, services, amounts, currency, fieldErrors, onC
                 {message("quantity")}
               </div>
               <div className="grid gap-1.5">
+                {label("unitType", "Unit")}
+                <select
+                  id={id("unitType")}
+                  value={line.unitType}
+                  onChange={(event) => onChange(index, { unitType: event.target.value })}
+                  className={SELECT_CLASS}
+                  {...a11y("unitType")}
+                >
+                  <option value="">No unit</option>
+                  {UNIT_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+                {message("unitType")}
+              </div>
+              <div className="grid gap-1.5">
                 {label("unitPrice", "Unit price")}
                 <Input
                   id={id("unitPrice")}
@@ -149,12 +175,12 @@ export function LineItems({ lines, services, amounts, currency, fieldErrors, onC
                 />
                 {message("taxRate")}
               </div>
-              <div className="grid gap-1.5 @3xl:text-right">
-                <span className="text-xs font-medium @3xl:sr-only">
+              <div className="grid gap-1.5 @4xl:text-right">
+                <span className="text-xs font-medium @4xl:sr-only">
                   <span className="sr-only">Line {n} </span>
                   Amount
                 </span>
-                <p className="flex h-8 items-center tabular-nums @3xl:justify-end">
+                <p className="flex h-8 items-center tabular-nums @4xl:justify-end">
                   {amounts[index]?.tooLarge ? (
                     <span className="text-destructive">Too large</span>
                   ) : amounts[index]?.lineTotal ? (
@@ -164,7 +190,7 @@ export function LineItems({ lines, services, amounts, currency, fieldErrors, onC
                   )}
                 </p>
               </div>
-              <div className="flex items-end @3xl:pt-0">
+              <div className="flex items-end @4xl:pt-0">
                 <Button
                   type="button"
                   variant="ghost"

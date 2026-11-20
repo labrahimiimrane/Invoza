@@ -185,3 +185,30 @@ describe("parseInvoiceForm currency", () => {
     expect(errors.issueDate).toBe("Enter a valid date");
   });
 });
+
+describe("parseInvoiceForm line units", () => {
+  const withUnit = (unitType?: unknown) => {
+    const data = form({});
+    const line: Record<string, unknown> = { serviceId: "", description: "Work", quantity: "2", unitPrice: "40.00", taxRate: "10" };
+    if (unitType !== undefined) line.unitType = unitType;
+    data.set("items", JSON.stringify([line]));
+    return data;
+  };
+
+  it.each(["HOUR", "DAY", "PROJECT", "ITEM"])("stores the %s unit", (unit) => {
+    const parsed = parseInvoiceForm(withUnit(unit));
+    expect(parsed.ok && parsed.data.items[0].unitType).toBe(unit);
+  });
+
+  it.each([["blank", ""], ["missing", undefined]])("stores a %s unit as no unit", (_label, unit) => {
+    const parsed = parseInvoiceForm(withUnit(unit));
+    expect(parsed.ok).toBe(true);
+    expect(parsed.ok && parsed.data.items[0].unitType).toBeNull();
+  });
+
+  it.each(["WEEK", "hour"])("rejects the unknown unit %s on the line field", (unit) => {
+    const parsed = parseInvoiceForm(withUnit(unit));
+    expect(parsed.ok).toBe(false);
+    expect(parsed.ok ? null : parsed.result.fieldErrors?.["items.0.unitType"]).toBe("Choose a unit or No unit");
+  });
+});

@@ -4,7 +4,7 @@
 // In on-screen order, which the form uses to focus the first invalid field.
 export const INVOICE_FIELDS = ["clientId", "currency", "issueDate", "paymentTerms", "dueDate", "notes", "paymentInstructions"] as const;
 export type InvoiceField = (typeof INVOICE_FIELDS)[number];
-export const LINE_FIELDS = ["serviceId", "description", "quantity", "unitPrice", "taxRate"] as const;
+export const LINE_FIELDS = ["serviceId", "description", "quantity", "unitType", "unitPrice", "taxRate"] as const;
 export type LineField = (typeof LINE_FIELDS)[number];
 export const MAX_LINES = 100;
 // Read alongside the header; the only error key is "discountValue".

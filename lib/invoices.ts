@@ -32,6 +32,7 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth-session";
 import { getInvoiceSettings } from "@/lib/invoice-settings";
 import { listServices } from "@/lib/services";
+import { isUnitType, type UnitType } from "@/lib/units";
 import { optionalText } from "@/lib/validation";
 
 export const INVALID_ERROR = "Please fix the highlighted fields.";
@@ -64,6 +65,13 @@ const lineSchema = z.object({
     .string()
     .trim()
     .refine(isValidQuantity, "Enter a quantity greater than 0, up to 2 decimals"),
+  // "" (or absent, from older forms) means no unit.
+  unitType: z
+    .string()
+    .optional()
+    .default("")
+    .refine((value) => value === "" || isUnitType(value), "Choose a unit or No unit")
+    .transform((value): UnitType | null => (value === "" ? null : (value as UnitType))),
   unitPrice: z.string().trim().regex(DECIMAL_2DP, "Enter an amount like 150 or 150.50"),
   taxRate: z
     .string()
@@ -211,6 +219,7 @@ export type InvoiceItemDTO = {
   serviceId: string | null;
   description: string;
   quantity: string;
+  unitType: UnitType | null;
   unitPrice: string;
   taxRate: string;
   lineTotal: string;
@@ -269,6 +278,7 @@ export function duplicateFormValues(invoice: InvoiceDetail, today: string): Invo
       serviceId: item.serviceId ?? "",
       description: item.description,
       quantity: item.quantity,
+      unitType: item.unitType ?? "",
       unitPrice: item.unitPrice,
       taxRate: item.taxRate,
     })),
@@ -387,6 +397,7 @@ export const getInvoice = cache(async (id: string): Promise<InvoiceDetail | null
           serviceId: true,
           description: true,
           quantity: true,
+          unitType: true,
           unitPrice: true,
           taxRate: true,
           lineTotal: true,

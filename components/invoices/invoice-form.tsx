@@ -24,6 +24,7 @@ import { previewInvoice, type InvoicePreview } from "@/lib/invoice-math";
 import { formatMoney } from "@/lib/money";
 import type { InvoiceFormValues } from "@/lib/invoices";
 import type { ServiceDTO } from "@/lib/services";
+import { isUnitType } from "@/lib/units";
 import { InvoiceDocument, discountLabel, type InvoiceDocumentData } from "@/components/invoices/invoice-document";
 import { LineItems, SELECT_CLASS } from "@/components/invoices/line-items";
 import { Button } from "@/components/ui/button";
@@ -127,6 +128,7 @@ const EMPTY_LINE: Record<LineField, string> = {
   serviceId: "",
   description: "",
   quantity: "1",
+  unitType: "",
   unitPrice: "",
   taxRate: "0",
 };
@@ -274,6 +276,7 @@ function InvoiceForm({
         key: line.key,
         description: line.description.trim(),
         quantity: valid ? line.quantity.trim() : line.quantity,
+        unitType: isUnitType(line.unitType) ? line.unitType : null,
         unitPrice: valid ? line.unitPrice.trim() : line.unitPrice,
         taxRate: valid ? line.taxRate.trim() : line.taxRate,
         lineTotal: valid ? amounts.lineTotal : null,

@@ -6,6 +6,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { getBusinessProfile } from "@/lib/business-profile";
 import { formatMoney, formatPercent } from "@/lib/money";
 import { listServices } from "@/lib/services";
+import { unitLabel } from "@/lib/units";
 
 export const metadata: Metadata = { title: "Services - Invoza" };
 
@@ -63,7 +64,9 @@ export default async function ServicesPage() {
                       </p>
                     )}
                   </TableCell>
-                  <TableCell className="text-right tabular-nums">{formatMoney(service.unitPrice, currency)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{formatMoney(service.unitPrice, currency)}
+                    <span className="text-muted-foreground"> / {unitLabel(service.unitType)}</span>
+                  </TableCell>
                   <TableCell className="px-4 text-right tabular-nums">{formatPercent(service.defaultTaxRate)}</TableCell>
                 </TableRow>
               ))}

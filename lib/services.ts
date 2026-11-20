@@ -3,9 +3,10 @@ import { z } from "zod";
 import { DECIMAL_2DP, RATE_2DP, isRateInRange } from "@/lib/money";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth-session";
+import { UNIT_TYPES, type UnitType } from "@/lib/units";
 import { optionalText } from "@/lib/validation";
 
-export const SERVICE_FIELDS = ["name", "description", "unitPrice", "defaultTaxRate"] as const;
+export const SERVICE_FIELDS = ["name", "description", "unitPrice", "unitType", "defaultTaxRate"] as const;
 export type ServiceField = (typeof SERVICE_FIELDS)[number];
 
 // Decimals cross the server/client boundary as fixed 2-decimal strings.
@@ -14,6 +15,7 @@ export type ServiceDTO = {
   name: string;
   description: string | null;
   unitPrice: string;
+  unitType: UnitType;
   defaultTaxRate: string;
 };
 
@@ -39,6 +41,7 @@ export const serviceSchema = z.object({
     .trim()
     .min(1, "Unit price is required")
     .regex(DECIMAL_2DP, "Enter an amount like 150 or 150.50"),
+  unitType: z.enum(UNIT_TYPES, "Choose a unit"),
   defaultTaxRate: z
     .string()
     .trim()
@@ -54,6 +57,7 @@ const SERVICE_SELECT = {
   name: true,
   description: true,
   unitPrice: true,
+  unitType: true,
   defaultTaxRate: true,
 } as const;
 
@@ -62,6 +66,7 @@ type ServiceRow = {
   name: string;
   description: string | null;
   unitPrice: { toFixed(digits: number): string };
+  unitType: UnitType;
   defaultTaxRate: { toFixed(digits: number): string };
 };
 
@@ -70,6 +75,7 @@ const toDTO = (row: ServiceRow): ServiceDTO => ({
   name: row.name,
   description: row.description,
   unitPrice: row.unitPrice.toFixed(2),
+  unitType: row.unitType,
   defaultTaxRate: row.defaultTaxRate.toFixed(2),
 });
 

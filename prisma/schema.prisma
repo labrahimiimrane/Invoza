@@ -49,11 +49,20 @@ model Service {
   description    String?
   unitPrice      Decimal       @db.Decimal(12, 2)
   defaultTaxRate Decimal       @db.Decimal(5, 2)
+  unitType       UnitType      @default(ITEM)
   invoiceItems   InvoiceItem[]
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
 
   @@index([userId])
+}
+
+// What a service's or invoice line's quantity counts. Labels live in lib/units.ts.
+enum UnitType {
+  HOUR
+  DAY
+  PROJECT
+  ITEM
 }
 
 enum DiscountType {
@@ -118,6 +127,8 @@ model InvoiceItem {
   quantity           Decimal  @db.Decimal(10, 2)
   unitPrice          Decimal  @db.Decimal(12, 2)
   taxRate            Decimal  @db.Decimal(5, 2)
+  // Snapshot of the line's unit; null means no unit (custom and pre-unit lines).
+  unitType           UnitType?
   lineTotal          Decimal  @db.Decimal(12, 2)
   // This line's share of the invoice discount; tax is on lineTotal minus this.
   discountAllocation Decimal  @default(0) @db.Decimal(12, 2)

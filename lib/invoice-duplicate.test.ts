@@ -11,6 +11,7 @@ const item = (overrides: Partial<InvoiceDetail["items"][number]> = {}): InvoiceD
   serviceId: "service_1",
   description: "Design",
   quantity: "2.00",
+  unitType: "HOUR",
   unitPrice: "50.00",
   taxRate: "10.00",
   lineTotal: "100.00",
@@ -80,14 +81,14 @@ describe("duplicateFormValues", () => {
     });
   });
 
-  it("copies stored line values in order, with a missing service as blank", () => {
+  it("copies stored line values in order, with a missing service or unit as blank", () => {
     const items = [
       item({ id: "a", description: "First" }),
-      item({ id: "b", serviceId: null, description: "Custom", quantity: "1.50", unitPrice: "20.00", taxRate: "0.00" }),
+      item({ id: "b", serviceId: null, description: "Custom", quantity: "1.50", unitType: null, unitPrice: "20.00", taxRate: "0.00" }),
     ];
     expect(duplicateFormValues(source({ items }), "2026-11-20").lines).toEqual([
-      { serviceId: "service_1", description: "First", quantity: "2.00", unitPrice: "50.00", taxRate: "10.00" },
-      { serviceId: "", description: "Custom", quantity: "1.50", unitPrice: "20.00", taxRate: "0.00" },
+      { serviceId: "service_1", description: "First", quantity: "2.00", unitType: "HOUR", unitPrice: "50.00", taxRate: "10.00" },
+      { serviceId: "", description: "Custom", quantity: "1.50", unitType: "", unitPrice: "20.00", taxRate: "0.00" },
     ]);
   });
 });
