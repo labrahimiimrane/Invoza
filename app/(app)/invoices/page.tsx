@@ -1,11 +1,20 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { FileTextIcon, PlusIcon } from "lucide-react";
+import { FileTextIcon, PlusIcon, SearchXIcon } from "lucide-react";
+import { InvoiceFilterBar } from "@/components/invoices/invoice-filters";
 import { StatusBadge } from "@/components/invoices/status-badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { deriveStatus, todayUTC } from "@/lib/invoice-status";
-import { listInvoices } from "@/lib/invoices";
+import { listClients } from "@/lib/clients";
+import {
+  MAX_SEARCH_LENGTH,
+  filterByStatus,
+  hasActiveFilters,
+  parseInvoiceFilters,
+  type SearchParams,
+} from "@/lib/invoice-filters";
+import { listInvoiceCurrencies, listInvoices } from "@/lib/invoices";
 import { formatMoney } from "@/lib/money";
 import { formatDate } from "@/lib/utils";
 
@@ -22,10 +31,19 @@ function NewInvoiceButton({ className }: { className?: string }) {
   );
 }
 
-export default async function InvoicesPage() {
-  const invoices = await listInvoices();
+export default async function InvoicesPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
+  const filters = parseInvoiceFilters(await searchParams);
+  const active = hasActiveFilters(filters);
+  const [matched, clients, currencies] = await Promise.all([
+    listInvoices(filters),
+    listClients(),
+    listInvoiceCurrencies(),
+  ]);
   // Read the clock only after the data reads (cacheComponents prerender rule).
   const today = todayUTC();
+  const invoices = filterByStatus(matched, filters.status, today);
+  // With no filters the list is every invoice; with none, show the first-run state.
+  const noInvoicesYet = !active && invoices.length === 0;
 
   return (
     <div className="mx-auto w-full max-w-5xl px-4 py-8 md:px-8">
@@ -37,12 +55,36 @@ export default async function InvoicesPage() {
         <NewInvoiceButton />
       </div>
 
-      {invoices.length === 0 ? (
+      {!noInvoicesYet && (
+        <>
+          <InvoiceFilterBar
+            filters={filters}
+            clients={clients}
+            currencies={currencies}
+            active={active}
+            maxSearchLength={MAX_SEARCH_LENGTH}
+          />
+          <p className="mb-3 text-sm text-muted-foreground" role="status">
+            {invoices.length === 1 ? "1 invoice" : `${invoices.length} invoices`}
+          </p>
+        </>
+      )}
+
+      {noInvoicesYet ? (
         <div className="grid justify-items-center gap-2 rounded-xl border bg-card px-6 py-12 text-center">
           <FileTextIcon className="size-8 text-muted-foreground" aria-hidden />
           <h2 className="text-lg font-semibold">No invoices yet</h2>
           <p className="text-muted-foreground">Create your first invoice to bill a client.</p>
           <NewInvoiceButton className="mt-2" />
+        </div>
+      ) : invoices.length === 0 ? (
+        <div className="grid justify-items-center gap-2 rounded-xl border bg-card px-6 py-12 text-center">
+          <SearchXIcon className="size-8 text-muted-foreground" aria-hidden />
+          <h2 className="text-lg font-semibold">No invoices match these filters</h2>
+          <p className="text-muted-foreground">Try a different search or fewer filters.</p>
+          <Button asChild variant="outline" className="mt-2">
+            <Link href="/invoices">Clear filters</Link>
+          </Button>
         </div>
       ) : (
         <div className="rounded-xl border bg-card">

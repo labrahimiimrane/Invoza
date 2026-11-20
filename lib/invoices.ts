@@ -24,6 +24,7 @@ import {
   type DiscountInput,
   type InvoiceAmounts,
 } from "@/lib/invoice-math";
+import { invoiceWhere, type InvoiceFilters } from "@/lib/invoice-filters";
 import { DECIMAL_2DP, RATE_2DP, isRateInRange } from "@/lib/money";
 import { summarizeInvoiceStats, type InvoiceStats } from "@/lib/invoice-stats";
 import { paymentBalance } from "@/lib/payments";
@@ -310,12 +311,29 @@ const toListItem = ({ payments, ...row }: ListRow): InvoiceListItem => ({
 
 const NEWEST_FIRST = [{ createdAt: "desc" as const }, { number: "desc" as const }];
 
-export async function listInvoices(): Promise<InvoiceListItem[]> {
+// Status filtering needs today's date, so the page applies filterByStatus itself.
+export async function listInvoices(filters?: InvoiceFilters): Promise<InvoiceListItem[]> {
   // Pages are not protected by the (app) layout alone, so every loader checks the
   // session itself.
   const { id: userId } = await requireUser();
-  const rows = await prisma.invoice.findMany({ where: { userId }, orderBy: NEWEST_FIRST, select: LIST_ROW_SELECT });
+  const rows = await prisma.invoice.findMany({
+    where: invoiceWhere(userId, filters),
+    orderBy: NEWEST_FIRST,
+    select: LIST_ROW_SELECT,
+  });
   return rows.map(toListItem);
+}
+
+// The currencies the user's invoices use, for the list's currency filter.
+export async function listInvoiceCurrencies(): Promise<string[]> {
+  const { id: userId } = await requireUser();
+  const rows = await prisma.invoice.findMany({
+    where: { userId },
+    distinct: ["currency"],
+    orderBy: { currency: "asc" },
+    select: { currency: true },
+  });
+  return rows.map((row) => row.currency);
 }
 
 export async function listRecentInvoices(limit: number): Promise<InvoiceListItem[]> {
