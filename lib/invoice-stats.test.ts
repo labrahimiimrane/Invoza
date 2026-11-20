@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { summarizeInvoiceStats, type StatsRow } from "@/lib/invoice-stats";
+import { summarizeInvoiced, summarizeInvoiceStats, type StatsRow } from "@/lib/invoice-stats";
 
 const TODAY = "2026-11-19";
 const row = (overrides: Partial<StatsRow> = {}): StatsRow => ({
@@ -57,5 +57,36 @@ describe("summarizeInvoiceStats", () => {
     );
     const empty = { count: 0, totals: [] };
     expect(stats).toEqual({ outstanding: empty, overdue: empty, paid: empty, draftCount: 1 });
+  });
+});
+
+describe("summarizeInvoiced", () => {
+  it("returns an empty group for no invoices", () => {
+    expect(summarizeInvoiced([])).toEqual({ count: 0, totals: [] });
+  });
+
+  it("leaves out drafts and cancelled invoices", () => {
+    expect(summarizeInvoiced([row({ status: "DRAFT" }), row({ status: "CANCELLED" })])).toEqual({ count: 0, totals: [] });
+  });
+
+  it("counts unpaid and legacy paid or overdue invoices by their totals", () => {
+    const group = summarizeInvoiced([row(), row({ status: "PAID", total: "20.00" }), row({ status: "OVERDUE", total: "5.25" })]);
+    expect(group).toEqual({ count: 3, totals: [{ currency: "USD", amount: "125.25" }] });
+  });
+
+  it("sums exactly and keeps currencies separate, sorted", () => {
+    const group = summarizeInvoiced([
+      row({ currency: "USD", total: "0.10" }),
+      row({ currency: "EUR", total: "50.00" }),
+      row({ currency: "USD", total: "0.20" }),
+      row({ currency: "EUR", status: "DRAFT", total: "999.00" }),
+    ]);
+    expect(group).toEqual({
+      count: 3,
+      totals: [
+        { currency: "EUR", amount: "50.00" },
+        { currency: "USD", amount: "0.30" },
+      ],
+    });
   });
 });

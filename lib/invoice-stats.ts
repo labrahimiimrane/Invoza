@@ -1,7 +1,7 @@
 // Pure dashboard totals from derived invoice statuses. Uses the browser Decimal,
 // so it has no database code.
 import { Prisma } from "@/app/generated/prisma/browser";
-import { deriveStatus } from "@/lib/invoice-status";
+import { deriveStatus, settableStatus } from "@/lib/invoice-status";
 import { paymentBalance } from "@/lib/payments";
 
 type DecimalValue = InstanceType<typeof Prisma.Decimal>;
@@ -62,4 +62,17 @@ export function summarizeInvoiceStats(rows: StatsRow[], today: string): InvoiceS
     paid: paid.toStatGroup(),
     draftCount,
   };
+}
+
+export type InvoicedRow = Pick<StatsRow, "status" | "currency" | "total">;
+
+// Total invoiced per currency: the totals of every invoice except Draft and
+// Cancelled, whatever has been paid. Legacy stored PAID/OVERDUE count as issued.
+export function summarizeInvoiced(rows: InvoicedRow[]): StatGroup {
+  const invoiced = new Group();
+  for (const row of rows) {
+    const status = settableStatus(row.status);
+    if (status !== "DRAFT" && status !== "CANCELLED") invoiced.add(row.currency, row.total);
+  }
+  return invoiced.toStatGroup();
 }
