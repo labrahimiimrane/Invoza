@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { PlusIcon, UsersIcon } from "lucide-react";
+import { DownloadIcon, PlusIcon, UsersIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { listClients } from "@/lib/clients";
@@ -19,12 +19,23 @@ export default async function ClientsPage() {
           <h1 className="text-2xl font-semibold tracking-tight">Clients</h1>
           <p className="mt-1 text-muted-foreground">The people and companies you invoice.</p>
         </div>
-        <Button asChild>
-          <Link href="/clients/new">
-            <PlusIcon />
-            New client
-          </Link>
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {clients.length > 0 && (
+            <Button asChild variant="outline">
+              {/* A plain link, not next/link: a file download is never prefetched. */}
+              <a href="/api/export/clients" download>
+                <DownloadIcon aria-hidden />
+                Export CSV
+              </a>
+            </Button>
+          )}
+          <Button asChild>
+            <Link href="/clients/new">
+              <PlusIcon />
+              New client
+            </Link>
+          </Button>
+        </div>
       </div>
 
       {clients.length === 0 ? (

@@ -29,6 +29,7 @@ import {
   toDate,
   type ParsedLine,
 } from "@/lib/line-items-form";
+import type { InvoiceExportRow } from "@/lib/csv-export";
 import { invoiceWhere, type DateRange, type InvoiceFilters } from "@/lib/invoice-filters";
 import {
   mergeActivity,
@@ -312,6 +313,24 @@ export async function listInvoices(filters?: InvoiceFilters): Promise<InvoiceLis
     select: LIST_ROW_SELECT,
   });
   return rows.map(toListItem);
+}
+
+// The list rows plus the totals breakdown, for the CSV export. Same scope and
+// order as listInvoices; the route applies filterByStatus.
+export async function listInvoicesForExport(filters: InvoiceFilters): Promise<InvoiceExportRow[]> {
+  const { id: userId } = await requireUser();
+  const rows = await prisma.invoice.findMany({
+    where: invoiceWhere(userId, filters),
+    orderBy: NEWEST_FIRST,
+    select: { ...LIST_ROW_SELECT, clientEmail: true, subtotal: true, discountTotal: true, taxTotal: true },
+  });
+  return rows.map(({ clientEmail, subtotal, discountTotal, taxTotal, ...row }) => ({
+    ...toListItem(row),
+    clientEmail,
+    subtotal: subtotal.toFixed(2),
+    discountTotal: discountTotal.toFixed(2),
+    taxTotal: taxTotal.toFixed(2),
+  }));
 }
 
 // The currencies the user's invoices use, for the list's currency filter.

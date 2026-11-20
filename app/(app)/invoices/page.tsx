@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { FileTextIcon, PlusIcon, SearchXIcon } from "lucide-react";
+import { DownloadIcon, FileTextIcon, PlusIcon, SearchXIcon } from "lucide-react";
 import { InvoiceFilterBar } from "@/components/invoices/invoice-filters";
 import { StatusBadge } from "@/components/invoices/status-badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { invoiceExportQuery } from "@/lib/csv-export";
 import { deriveStatus, todayUTC } from "@/lib/invoice-status";
 import { listClients } from "@/lib/clients";
 import {
@@ -52,7 +53,18 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
           <h1 className="text-2xl font-semibold tracking-tight">Invoices</h1>
           <p className="mt-1 text-muted-foreground">Everything you&apos;ve billed, newest first.</p>
         </div>
-        <NewInvoiceButton />
+        <div className="flex flex-wrap gap-2">
+          {!noInvoicesYet && (
+            <Button asChild variant="outline">
+              {/* A plain link, not next/link: a file download is never prefetched. */}
+              <a href={`/api/export/invoices${invoiceExportQuery(filters)}`} download>
+                <DownloadIcon aria-hidden />
+                Export CSV
+              </a>
+            </Button>
+          )}
+          <NewInvoiceButton />
+        </div>
       </div>
 
       {!noInvoicesYet && (
