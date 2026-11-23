@@ -168,6 +168,12 @@ export async function updateInvoice(
 
   try {
     await prisma.$transaction(async (tx) => {
+      // Same row lock as recordPayment and updateInvoiceStatus, taken before any
+      // read, so the stored currency checked below can't change before commit.
+      const locked = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM "Invoice" WHERE id = ${id} AND "userId" = ${scope.userId} AND "businessId" = ${scope.businessId} FOR UPDATE`;
+      if (locked.length === 0) throw new InvoiceInputError({ success: false, error: GONE_ERROR });
+
       const current = await tx.invoice.findUnique({ where: { id, ...scope }, select: { clientId: true, currency: true } });
       if (!current) throw new InvoiceInputError({ success: false, error: GONE_ERROR });
 
@@ -183,8 +189,8 @@ export async function updateInvoice(
         select: { id: true },
       });
 
-      // The update holds the invoice row lock that recordPayment also takes, so the
-      // payments read here can't change before commit. A refusal rolls the edit back.
+      // The row lock taken above is the one recordPayment also takes, so the payments
+      // read here can't change before commit. A refusal rolls the edit back.
       const payments = await tx.payment.findMany({ where: { invoiceId: id, ...scope }, select: { amount: true } });
       const problem = checkInvoiceEdit({
         newTotal: parsed.data.amounts.total,
