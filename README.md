@@ -1,6 +1,142 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Invoza
 
-## Getting Started
+Invoza is a simple invoice generator for freelancers and small businesses. It
+manages your business profile, clients, and reusable services, builds invoices
+and estimates with automatic totals, tracks payments, and prints or saves
+documents as PDF.
+
+It is built to do invoicing well, not to be an accounting platform. If you bill
+clients a few times a month and want professional invoices without learning
+accounting software, Invoza is for you.
+
+## Key features
+
+### Invoices
+
+- Create invoices from saved services or custom line items, with a live preview
+  that updates as you type.
+- Automatic line totals, subtotal, tax, and total, using exact decimal math
+  rounded to 2 places.
+- Fixed or percentage discounts, payment terms in days that set the due date,
+  payment instructions, and notes.
+- Invoice in any supported currency. Amounts are never converted, and totals in
+  different currencies are never combined.
+- Record full and partial payments with date, method, and reference, and see the
+  remaining balance.
+- Statuses: Draft, Unpaid, and Cancelled are set by you. Partially paid, Paid,
+  and Overdue follow automatically from payments and the due date.
+- Duplicate an invoice with a fresh number, then edit the copy.
+- Search and filter by invoice number, client, date range, currency, and status.
+- Print or save any invoice as a PDF from the browser.
+
+### Clients and services
+
+- Client records with contact and billing details, invoice history, and total
+  invoiced per currency.
+- Reusable services with a default price, tax rate, and unit (hour, day,
+  project, or item).
+
+### Estimates
+
+- Estimates with clients, line items, taxes, discounts, and expiry dates.
+- Draft, Sent, Accepted, and Declined statuses, with Expired shown automatically.
+- Convert an accepted estimate into an invoice. The line items carry over and
+  the invoice links back to its estimate.
+
+### Dashboard, reports, and export
+
+- Dashboard with totals invoiced, paid, outstanding, and overdue, monthly
+  revenue, and recent activity, grouped by currency.
+- Reports for revenue, paid invoices, outstanding balances, overdue invoices,
+  and client activity.
+- Export invoices and clients to CSV.
+
+### Businesses and branding
+
+- Several businesses under one account, each with its own profile, settings,
+  clients, services, invoices, and estimates.
+- Business settings for invoice numbering, default tax rate, payment terms,
+  payment instructions, and footer text.
+- Logo upload, three invoice templates (Classic, Modern, Compact), and branding
+  options: accent color, font (sans, serif, or mono), logo position and size,
+  and custom document titles.
+
+### Accounts and privacy
+
+- Sign up, sign in, sign out, and password reset.
+- Every record belongs to its owner. The server checks the signed-in user and
+  their business on every request, so one account never sees another's data.
+
+### What Invoza does not do
+
+Invoza records payments but does not process them. It has no online payments,
+currency conversion, recurring invoices, client portal, or accounting
+integrations, and it makes no tax or accounting compliance guarantees.
+
+## Tech stack
+
+| Area | Technology |
+| --- | --- |
+| Framework | [Next.js 16](https://nextjs.org) (App Router) with [React 19](https://react.dev) |
+| Language | TypeScript |
+| Styling | [Tailwind CSS v4](https://tailwindcss.com) and [shadcn/ui](https://ui.shadcn.com) |
+| Database | PostgreSQL on [Neon](https://neon.tech) |
+| ORM | [Prisma 7](https://www.prisma.io) with the `pg` driver adapter |
+| Authentication | [Better Auth](https://www.better-auth.com) |
+| Validation | [Zod](https://zod.dev) |
+| Tests | [Vitest](https://vitest.dev) |
+| Hosting | [Vercel](https://vercel.com) |
+
+## Screenshots
+
+### Dashboard
+
+![Dashboard with invoiced, paid, outstanding, and overdue totals](docs/screenshots/dashboard.png)
+
+### Invoices
+
+![Invoice list with search and filters](docs/screenshots/invoices.png)
+
+### New invoice with live preview
+
+![New invoice form beside its live preview](docs/screenshots/new-invoice.png)
+
+### Invoice detail and payments
+
+![Invoice detail with status, payments, and the printable document](docs/screenshots/invoice-detail.png)
+
+### Client detail
+
+![Client detail with invoice history and totals](docs/screenshots/client-detail.png)
+
+### Estimates
+
+![Estimate list](docs/screenshots/estimates.png)
+
+### Reports
+
+![Financial reports](docs/screenshots/reports.png)
+
+### Settings and branding
+
+![Business settings and branding options](docs/screenshots/settings.png)
+
+## Getting started
+
+### Prerequisites
+
+- Node.js and npm
+- A PostgreSQL database (the project uses [Neon](https://neon.tech))
+
+### Setup
+
+1. Install dependencies:
+
+   ```bash
+   npm install
+   ```
+
+2. Configure the environment.
 
 Create a `.env` file with:
 
@@ -12,6 +148,35 @@ Create a `.env` file with:
 
 No email provider is configured yet: in development, password reset links are
 printed to the dev server console.
+
+3. Apply the database migrations and generate the Prisma client. The Prisma
+   config file is `prisma7.config.ts`, so pass it explicitly:
+
+   ```bash
+   npx prisma migrate dev --config prisma7.config.ts
+   npx prisma generate --config prisma7.config.ts
+   ```
+
+4. Start the dev server and open [http://localhost:3000](http://localhost:3000):
+
+   ```bash
+   npm run dev
+   ```
+
+   Create an account on the sign-up page, then set up your business profile in
+   Settings.
+
+## Scripts
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Start the dev server on http://localhost:3000 |
+| `npm run build` | Build for production |
+| `npm run start` | Run the production build |
+| `npm run lint` | Lint with ESLint |
+| `npx tsc --noEmit` | Typecheck |
+| `npm test` | Run the unit tests once (Vitest) |
+| `npm run test:watch` | Run the unit tests in watch mode |
 
 ## Deploying auth and data ownership
 
@@ -130,36 +295,3 @@ production** and rerun step 5:
 ```bash
 DATABASE_URL="$PROD_DATABASE_URL" npx prisma migrate resolve --rolled-back 20261119124208_user_ownership --config prisma7.config.ts
 ```
-
-First, run the development server:
-
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
-
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
