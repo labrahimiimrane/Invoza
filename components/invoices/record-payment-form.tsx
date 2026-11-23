@@ -95,7 +95,10 @@ export function RecordPaymentForm({ action, balanceLabel, today }: Props) {
         </div>
         <div className="grid gap-2">
           <Label htmlFor="payment-method">Method</Label>
+          {/* React resets the form after every action, and a <select> only applies
+              defaultValue on mount, so remount it whenever the value to show changes. */}
           <select
+            key={value("method")}
             id="payment-method"
             name="method"
             defaultValue={value("method")}

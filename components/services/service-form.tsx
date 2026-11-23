@@ -102,7 +102,10 @@ export function ServiceForm({ service, currency, action, submitLabel }: Props) {
         </div>
         <div className="grid gap-2">
           <Label htmlFor="unitType">Unit</Label>
+          {/* React resets the form after every action, and a <select> only applies
+              defaultValue on mount, so remount it whenever the value to show changes. */}
           <select
+            key={value("unitType")}
             id="unitType"
             name="unitType"
             defaultValue={value("unitType")}

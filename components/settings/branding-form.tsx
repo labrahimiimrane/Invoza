@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { startTransition, useActionState, useEffect, useRef, useState } from "react";
 import { saveBranding } from "@/app/(app)/settings/actions";
 import {
   DEFAULT_ESTIMATE_TITLE,
@@ -95,7 +95,19 @@ export function BrandingForm({ branding }: { branding: DocumentBranding }) {
   const validAccent = isHexColor(accent);
 
   return (
-    <form ref={formRef} action={formAction} noValidate className="grid gap-5">
+    <form
+      ref={formRef}
+      action={formAction}
+      // Dispatch by hand: React resets a form after its action, which would uncheck
+      // the controlled radios back to their first-render state after a failed save.
+      onSubmit={(event) => {
+        event.preventDefault();
+        const formData = new FormData(event.currentTarget);
+        startTransition(() => formAction(formData));
+      }}
+      noValidate
+      className="grid gap-5"
+    >
       {failed && !failed.fieldErrors && (
         <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
           {failed.error}
