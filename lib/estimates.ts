@@ -21,6 +21,8 @@ import {
   dateField,
   formReader,
   parseLinesAndDiscount,
+  snapshotFormDiscount,
+  snapshotFormLines,
   toDate,
   type ParsedLine,
 } from "@/lib/line-items-form";
@@ -227,14 +229,7 @@ export function estimateFormValues(estimate: EstimateDetail): EstimateFormValues
       expiryDate: estimate.expiryDate,
       notes: estimate.notes ?? "",
     },
-    lines: estimate.items.map((item) => ({
-      serviceId: item.serviceId ?? "",
-      description: item.description,
-      quantity: item.quantity,
-      unitType: item.unitType ?? "",
-      unitPrice: item.unitPrice,
-      taxRate: item.taxRate,
-    })),
-    discount: { discountType: estimate.discountType ?? "", discountValue: estimate.discountValue ?? "" },
+    lines: snapshotFormLines(estimate.items),
+    discount: snapshotFormDiscount(estimate),
   };
 }

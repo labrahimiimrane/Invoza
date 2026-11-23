@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { clientCsv, exportFilename, invoiceCsv, invoiceExportQuery, type InvoiceExportRow } from "@/lib/csv-export";
+import { clientCsv, exportFilename, invoiceCsv, invoiceExportQuery } from "@/lib/csv-export";
 import { parseInvoiceFilters } from "@/lib/invoice-filters";
+import type { InvoiceExportRow } from "@/lib/invoices";
 
 const TODAY = "2026-06-15";
 const HEADER =
@@ -27,7 +28,7 @@ function row(overrides: Partial<InvoiceExportRow> = {}): InvoiceExportRow {
 }
 
 // The data lines of a CSV string, without the BOM, header, and trailing CRLF.
-const dataLines = (csv: string) => csv.replace(/^﻿/, "").split("\r\n").slice(1, -1);
+const dataLines = (csv: string) => csv.replace(/^\uFEFF/, "").split("\r\n").slice(1, -1);
 
 describe("invoiceCsv", () => {
   it("writes the header and every column in order", () => {
@@ -46,14 +47,14 @@ describe("invoiceCsv", () => {
       ],
       TODAY,
     );
-    expect(csv.startsWith(`﻿${HEADER}\r\n`)).toBe(true);
+    expect(csv.startsWith(`\uFEFF${HEADER}\r\n`)).toBe(true);
     expect(dataLines(csv)).toEqual([
       "INV-001,Acme,Acme Ltd,a@acme.test,2026-06-01,2026-06-30,Partially paid,EUR,200.00,20.00,36.00,216.00,16.00,200.00",
     ]);
   });
 
   it("writes only the header for no invoices", () => {
-    expect(invoiceCsv([], TODAY)).toBe(`﻿${HEADER}\r\n`);
+    expect(invoiceCsv([], TODAY)).toBe(`\uFEFF${HEADER}\r\n`);
   });
 
   it.each([
@@ -90,11 +91,11 @@ describe("clientCsv", () => {
     const csv = clientCsv([
       { id: "c1", name: "Zoë", companyName: null, email: "z@x.test", phone: "+44 20", billingAddress: "1 Main St\nLondon" },
     ]);
-    expect(csv).toBe('﻿Name,Company,Email,Phone,Billing address\r\nZoë,,z@x.test,\'+44 20,"1 Main St\nLondon"\r\n');
+    expect(csv).toBe('\uFEFFName,Company,Email,Phone,Billing address\r\nZoë,,z@x.test,\'+44 20,"1 Main St\nLondon"\r\n');
   });
 
   it("writes only the header for no clients", () => {
-    expect(clientCsv([])).toBe("﻿Name,Company,Email,Phone,Billing address\r\n");
+    expect(clientCsv([])).toBe("\uFEFFName,Company,Email,Phone,Billing address\r\n");
   });
 });
 

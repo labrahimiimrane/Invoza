@@ -2,7 +2,7 @@
 // forms, so both apply exactly the same rules. Pure: no database or session.
 import { z } from "zod";
 import { isValidId } from "@/lib/form";
-import { MAX_LINES, isCalendarDate, isValidQuantity } from "@/lib/invoice-fields";
+import { MAX_LINES, isCalendarDate, isValidQuantity, type DiscountField, type LineField } from "@/lib/invoice-fields";
 import {
   DISCOUNT_TOO_LARGE_ERROR,
   calculateInvoice,
@@ -124,3 +124,30 @@ export function checkedAmounts(
   }
   return { ok: true, amounts };
 }
+
+// Form values from a stored invoice or estimate snapshot (edit, duplicate, convert).
+// Takes the snapshot as saved, never current service prices. Invoice and estimate
+// items share this shape, so a new line field is mapped in one place.
+type SnapshotLine = {
+  serviceId: string | null;
+  description: string;
+  quantity: string;
+  unitType: string | null;
+  unitPrice: string;
+  taxRate: string;
+};
+
+export const snapshotFormLines = (items: SnapshotLine[]): Record<LineField, string>[] =>
+  items.map((item) => ({
+    serviceId: item.serviceId ?? "",
+    description: item.description,
+    quantity: item.quantity,
+    unitType: item.unitType ?? "",
+    unitPrice: item.unitPrice,
+    taxRate: item.taxRate,
+  }));
+
+export const snapshotFormDiscount = (doc: {
+  discountType: string | null;
+  discountValue: string | null;
+}): Record<DiscountField, string> => ({ discountType: doc.discountType ?? "", discountValue: doc.discountValue ?? "" });

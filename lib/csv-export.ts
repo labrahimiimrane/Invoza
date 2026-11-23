@@ -4,15 +4,8 @@ import type { ClientDTO } from "@/lib/clients";
 import { safeText, toCsv } from "@/lib/csv";
 import type { InvoiceFilters } from "@/lib/invoice-filters";
 import { STATUS_LABELS, deriveStatus } from "@/lib/invoice-status";
-import type { InvoiceListItem } from "@/lib/invoices";
+import type { InvoiceExportRow } from "@/lib/invoices";
 import { paymentBalance } from "@/lib/payments";
-
-export type InvoiceExportRow = InvoiceListItem & {
-  clientEmail: string | null;
-  subtotal: string;
-  discountTotal: string;
-  taxTotal: string;
-};
 
 const INVOICE_HEADER = [
   "Number",

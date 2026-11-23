@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { EXPORT_ERROR, csvResponse, exportFailedResponse, safeText, toCsv } from "@/lib/csv";
 
-const BOM = "﻿";
+const BOM = "\uFEFF";
 
 describe("toCsv", () => {
   it("starts with a BOM and ends every row with CRLF", () => {

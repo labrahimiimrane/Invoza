@@ -169,7 +169,6 @@ model InvoiceItem {
   @@index([invoiceId])
 }
 
-// One row per user, created when they first save settings or an invoice.
 // A recorded payment (money received outside the app; nothing is processed).
 // Deleting the invoice deletes its payments.
 model Payment {
@@ -256,6 +255,7 @@ model EstimateItem {
   @@index([estimateId])
 }
 
+// One row per user, created when they first save settings or an invoice.
 model InvoiceSettings {
   id                         String          @id @default(cuid())
   userId                     String

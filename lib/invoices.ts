@@ -26,10 +26,11 @@ import {
   dateField,
   formReader,
   parseLinesAndDiscount,
+  snapshotFormDiscount,
+  snapshotFormLines,
   toDate,
   type ParsedLine,
 } from "@/lib/line-items-form";
-import type { InvoiceExportRow } from "@/lib/csv-export";
 import { invoiceWhere, type DateRange, type InvoiceFilters } from "@/lib/invoice-filters";
 import {
   mergeActivity,
@@ -167,6 +168,14 @@ export type InvoiceListItem = {
   paid: string;
 };
 
+// A list row plus the extra columns the invoice CSV export needs.
+export type InvoiceExportRow = InvoiceListItem & {
+  clientEmail: string | null;
+  subtotal: string;
+  discountTotal: string;
+  taxTotal: string;
+};
+
 export type InvoiceItemDTO = {
   id: string;
   serviceId: string | null;
@@ -229,15 +238,8 @@ export function duplicateFormValues(invoice: InvoiceDetail, today: string): Invo
       paymentInstructions: invoice.paymentInstructions ?? "",
     },
     // Stored snapshot values, already in position order, never current service prices.
-    lines: invoice.items.map((item) => ({
-      serviceId: item.serviceId ?? "",
-      description: item.description,
-      quantity: item.quantity,
-      unitType: item.unitType ?? "",
-      unitPrice: item.unitPrice,
-      taxRate: item.taxRate,
-    })),
-    discount: { discountType: invoice.discountType ?? "", discountValue: invoice.discountValue ?? "" },
+    lines: snapshotFormLines(invoice.items),
+    discount: snapshotFormDiscount(invoice),
   };
 }
 
@@ -256,15 +258,8 @@ export function estimateInvoiceFormValues(
       notes: estimate.notes ?? "",
     },
     // Stored snapshot values, already in position order, never current service prices.
-    lines: estimate.items.map((item) => ({
-      serviceId: item.serviceId ?? "",
-      description: item.description,
-      quantity: item.quantity,
-      unitType: item.unitType ?? "",
-      unitPrice: item.unitPrice,
-      taxRate: item.taxRate,
-    })),
-    discount: { discountType: estimate.discountType ?? "", discountValue: estimate.discountValue ?? "" },
+    lines: snapshotFormLines(estimate.items),
+    discount: snapshotFormDiscount(estimate),
   };
 }
 

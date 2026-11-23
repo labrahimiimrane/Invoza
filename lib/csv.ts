@@ -15,9 +15,12 @@ export function safeText(value: string | null): string {
   return FORMULA_START.test(value) ? `'${value}` : value;
 }
 
+// UTF-8 byte order mark, so spreadsheet apps detect the encoding.
+const BOM = "\uFEFF";
+
 export function toCsv(header: string[], rows: string[][]): string {
   const lines = [header, ...rows].map((cells) => cells.map(escapeCell).join(","));
-  return `﻿${lines.join("\r\n")}\r\n`;
+  return `${BOM}${lines.join("\r\n")}\r\n`;
 }
 
 // A private download: never cached, saved under `filename`.
