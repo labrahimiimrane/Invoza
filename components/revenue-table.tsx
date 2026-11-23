@@ -13,9 +13,9 @@ export function RevenueTable({ revenue: { currency, months }, caption }: { reven
         <TableHeader>
           <TableRow>
             <TableHead className="px-4">Month</TableHead>
-            <TableHead className="w-full">
-              <span className="sr-only">Share of the largest month</span>
-            </TableHead>
+            {/* The bars are decoration: hide the whole column, header and cells,
+                so assistive tech reads a two-column Month / Received table. */}
+            <TableHead aria-hidden className="w-full" />
             <TableHead className="px-4 text-right">Received</TableHead>
           </TableRow>
         </TableHeader>
@@ -23,8 +23,8 @@ export function RevenueTable({ revenue: { currency, months }, caption }: { reven
           {months.map(({ month, amount, percent }) => (
             <TableRow key={month}>
               <TableCell className="px-4">{formatMonth(month)}</TableCell>
-              <TableCell>
-                <div aria-hidden className="h-2 min-w-12 rounded-full bg-muted">
+              <TableCell aria-hidden>
+                <div className="h-2 min-w-12 rounded-full bg-muted">
                   <div className="h-2 rounded-full bg-primary" style={{ width: `${percent}%` }} />
                 </div>
               </TableCell>
