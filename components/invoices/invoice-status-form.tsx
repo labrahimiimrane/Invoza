@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { startTransition, useActionState, useState } from "react";
 import { SELECT_CLASS } from "@/components/invoices/line-items";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -37,7 +37,17 @@ export function InvoiceStatusForm({ action, current, hint }: Props) {
   const describedBy = [hint && "status-hint", error && "status-error"].filter(Boolean).join(" ") || undefined;
 
   return (
-    <form action={formAction} className="grid gap-2">
+    <form
+      action={formAction}
+      // Dispatch by hand: React resets a form after its action, which would move
+      // the controlled select back to its server-rendered default option.
+      onSubmit={(event) => {
+        event.preventDefault();
+        const formData = new FormData(event.currentTarget);
+        startTransition(() => formAction(formData));
+      }}
+      className="grid gap-2"
+    >
       <Label htmlFor="status">Status</Label>
       <div className="flex flex-wrap items-center gap-2">
         <select
