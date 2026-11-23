@@ -27,6 +27,9 @@ export function InvoiceFilterBar({ filters, clients, currencies, active, maxSear
   // A valid currency from the URL is still offered so the control reflects it.
   const currencyOptions =
     filters.currency && !currencies.includes(filters.currency) ? [...currencies, filters.currency].sort() : currencies;
+  // A client ID from the URL that isn't one of this business's clients still
+  // filters the list (to nothing), so the control shows it instead of "All clients".
+  const unknownClient = filters.clientId && !clients.some((client) => client.id === filters.clientId) ? filters.clientId : null;
 
   return (
     <Form key={key} action="/invoices" className="mb-6 grid gap-4 rounded-xl border bg-card p-4" role="search" aria-label="Filter invoices">
@@ -46,6 +49,7 @@ export function InvoiceFilterBar({ filters, clients, currencies, active, maxSear
           <Label htmlFor="filter-client">Client</Label>
           <select id="filter-client" name="client" defaultValue={filters.clientId ?? ""} className={SELECT_CLASS}>
             <option value="">All clients</option>
+            {unknownClient && <option value={unknownClient}>Unknown client</option>}
             {clients.map((client) => (
               <option key={client.id} value={client.id}>
                 {client.companyName ? `${client.name} (${client.companyName})` : client.name}
