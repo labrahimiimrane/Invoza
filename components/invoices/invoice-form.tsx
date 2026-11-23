@@ -311,7 +311,7 @@ function InvoiceForm({
     ) : null;
 
   return (
-    <div className="grid items-start gap-6 xl:grid-cols-2">
+    <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
       <form ref={formRef} onSubmit={submit} noValidate className="grid min-w-0 gap-6">
         {failed && !failed.fieldErrors && (
           <p id="form-error" tabIndex={-1} role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
@@ -374,7 +374,7 @@ function InvoiceForm({
                 {message("currency")}
               </div>
 
-              <div className="grid items-start gap-5 sm:max-w-2xl sm:grid-cols-3">
+              <div className="grid items-start gap-5 sm:max-w-2xl sm:grid-cols-3 xl:grid-cols-2 2xl:grid-cols-3">
                 <div className="grid gap-2">
                   <Label htmlFor="issueDate">Issue date</Label>
                   <Input id="issueDate" type="date" value={header.issueDate} onChange={(event) => setField("issueDate", event.target.value)} {...a11y("issueDate")} />

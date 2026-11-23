@@ -207,7 +207,7 @@ function EstimateForm({
     ) : null;
 
   return (
-    <div className="grid items-start gap-6 xl:grid-cols-2">
+    <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
       <form ref={formRef} onSubmit={submit} noValidate className="grid min-w-0 gap-6">
         {state && !state.fieldErrors && (
           <p id="form-error" tabIndex={-1} role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">

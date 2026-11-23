@@ -311,7 +311,7 @@ export function InvoiceDocument({ data }: { data: InvoiceDocumentData }) {
       </div>
 
       <div className="overflow-x-auto print:overflow-visible">
-        <table className="w-full min-w-[28rem] border-collapse print:min-w-0">
+        <table className="w-full min-w-[24rem] border-collapse print:min-w-0">
           <thead>
             <tr className={s.headRow}>
               <th scope="col" className={`${s.headCell} pr-3 font-semibold`}>Description</th>
