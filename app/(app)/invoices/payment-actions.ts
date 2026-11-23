@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireBusiness } from "@/lib/business-session";
+import { lockInvoice } from "@/lib/document-rows";
 import { isValidId } from "@/lib/form";
 import type { DeletePaymentResult, RecordPaymentResult } from "@/lib/payment-fields";
 import { checkNewPayment, paymentBalance, parsePaymentForm } from "@/lib/payments";
@@ -33,9 +34,7 @@ export async function recordPayment(
     await prisma.$transaction(async (tx) => {
       // Lock the invoice row first so concurrent payments (and invoice edits, which
       // update this row) serialise and the balance check below can't be raced.
-      const locked = await tx.$queryRaw<{ id: string }[]>`
-        SELECT id FROM "Invoice" WHERE id = ${invoiceId} AND "userId" = ${scope.userId} AND "businessId" = ${scope.businessId} FOR UPDATE`;
-      if (locked.length === 0) throw new PaymentInputError({ success: false, error: GONE_ERROR });
+      if (!(await lockInvoice(tx, scope, invoiceId))) throw new PaymentInputError({ success: false, error: GONE_ERROR });
 
       const invoice = await tx.invoice.findUniqueOrThrow({
         where: { id: invoiceId, ...scope },

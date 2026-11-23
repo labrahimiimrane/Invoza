@@ -9,7 +9,7 @@ import { isSettableStatus, type UpdateStatusResult } from "@/lib/invoice-status"
 import { estimateConversionBlock } from "@/lib/estimate-status";
 import { INVALID_ERROR, parseInvoiceForm, type ParsedInvoice } from "@/lib/invoices";
 import { CANCEL_LOCKED_ERROR, checkInvoiceEdit, DRAFT_LOCKED_ERROR, paymentBalance } from "@/lib/payments";
-import { CLIENT_GONE_ERROR, itemRows, snapshotClient, type Tx } from "@/lib/document-rows";
+import { CLIENT_GONE_ERROR, itemRows, lockInvoice, snapshotClient, type Tx } from "@/lib/document-rows";
 import { prisma } from "@/lib/prisma";
 import { requireBusiness, type BusinessScope } from "@/lib/business-session";
 
@@ -170,9 +170,7 @@ export async function updateInvoice(
     await prisma.$transaction(async (tx) => {
       // Same row lock as recordPayment and updateInvoiceStatus, taken before any
       // read, so the stored currency checked below can't change before commit.
-      const locked = await tx.$queryRaw<{ id: string }[]>`
-        SELECT id FROM "Invoice" WHERE id = ${id} AND "userId" = ${scope.userId} AND "businessId" = ${scope.businessId} FOR UPDATE`;
-      if (locked.length === 0) throw new InvoiceInputError({ success: false, error: GONE_ERROR });
+      if (!(await lockInvoice(tx, scope, id))) throw new InvoiceInputError({ success: false, error: GONE_ERROR });
 
       const current = await tx.invoice.findUnique({ where: { id, ...scope }, select: { clientId: true, currency: true } });
       if (!current) throw new InvoiceInputError({ success: false, error: GONE_ERROR });
@@ -245,9 +243,7 @@ export async function updateInvoiceStatus(
   try {
     const problem = await prisma.$transaction(async (tx) => {
       // Same row lock as recordPayment, so a payment can't land between the check and the update.
-      const locked = await tx.$queryRaw<{ id: string }[]>`
-        SELECT id FROM "Invoice" WHERE id = ${id} AND "userId" = ${scope.userId} AND "businessId" = ${scope.businessId} FOR UPDATE`;
-      if (locked.length === 0) return GONE_ERROR;
+      if (!(await lockInvoice(tx, scope, id))) return GONE_ERROR;
       // Draft and Cancelled invoices never have payments.
       if (status !== "UNPAID" && (await tx.payment.count({ where: { invoiceId: id, ...scope } })) > 0) {
         return status === "DRAFT" ? DRAFT_LOCKED_ERROR : CANCEL_LOCKED_ERROR;

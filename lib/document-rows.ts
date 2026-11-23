@@ -8,6 +8,15 @@ import type { BusinessScope } from "@/lib/business-session";
 
 export type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
 
+// Locks the invoice row for the rest of the transaction, scoped to the session
+// user's business. Raw SQL can't spread `scope`, so both ownership columns live
+// here once. False when no such invoice exists (deleted, or not theirs).
+export async function lockInvoice(tx: Tx, scope: BusinessScope, id: string): Promise<boolean> {
+  const rows = await tx.$queryRaw<{ id: string }[]>`
+    SELECT id FROM "Invoice" WHERE id = ${id} AND "userId" = ${scope.userId} AND "businessId" = ${scope.businessId} FOR UPDATE`;
+  return rows.length > 0;
+}
+
 export const CLIENT_GONE_ERROR = "This client no longer exists. Choose another.";
 
 // Copies the client's details so later client edits don't change the document.
